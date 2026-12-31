@@ -57,6 +57,12 @@ class IronQuayAssetsTest {
         assertTrue("skirmish_loop.wav start sample must cross near zero for clickless looping", kotlin.math.abs(musicStats.firstSample) <= 32)
         assertTrue("skirmish_loop.wav end sample must cross near zero for clickless looping", kotlin.math.abs(musicStats.lastSample) <= 32)
 
+        val voiceDir = File(assetsDir, "voice")
+        val voiceFiles = voiceDir.listFiles { f -> f.isFile && f.extension == "wav" }?.map { it.name }?.toSet().orEmpty()
+        val registeredVoiceFiles = VoiceCallout.entries.map { File(it.path).name }.toSet()
+        assertEquals("Voice asset directory must match VoiceCallout entries 1:1", registeredVoiceFiles, voiceFiles)
+        assertTrue("Expected 13 voice callouts (10 original + 3 classic phrases)", VoiceCallout.entries.size == 13)
+
         var totalVoiceBytes = 0L
         for (callout in VoiceCallout.entries) {
             val file = File(assetsDir, callout.path)

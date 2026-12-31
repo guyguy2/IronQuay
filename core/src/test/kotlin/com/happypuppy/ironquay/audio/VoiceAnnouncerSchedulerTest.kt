@@ -121,14 +121,17 @@ class VoiceAnnouncerSchedulerTest {
     }
 
     @Test
-    fun allTenExpectedVoiceAssetsAreRegistered() {
+    fun allThirteenExpectedVoiceAssetsAreRegistered() {
         val names = VoiceCallout.entries.map { it.name }.toSet()
         assertEquals(
             setOf(
                 "READY",
                 "PLACE_CANNONS",
+                "PLACE_YOUR_CANNONS",
                 "OPEN_FIRE",
+                "READY_AIM_FIRE",
                 "CEASEFIRE",
+                "CEASE_FIRE",
                 "REBUILD",
                 "HARBOR_SEALED",
                 "WAVE_CLEAR",
@@ -138,5 +141,98 @@ class VoiceAnnouncerSchedulerTest {
             ),
             names,
         )
+    }
+
+    @Test
+    fun classicAndOriginalPhrasesRotateDeterministicallyAcrossWavesWithoutOverlap() {
+        val played = mutableListOf<VoiceCallout>()
+        val stopped = mutableListOf<VoiceCallout>()
+        val scheduler = newScheduler(played, stopped, durationSec = 1.0f)
+
+        // Non-positive wave numbers clamp safely to Wave 1 classic phrasing.
+        assertEquals(VoiceCallout.PLACE_YOUR_CANNONS, VoiceAnnouncerScheduler.selectArmCallout(0))
+        assertEquals(VoiceCallout.READY_AIM_FIRE, VoiceAnnouncerScheduler.selectBattleStartCallout(-2))
+        assertEquals(VoiceCallout.CEASE_FIRE, VoiceAnnouncerScheduler.selectCeasefireCallout(0))
+
+        // Simulate full 5-wave loop: ARM -> BATTLE -> CEASEFIRE (+ queued REBUILD)
+        for (wave in 1..5) {
+            val arm = VoiceAnnouncerScheduler.selectArmCallout(wave)
+            assertTrue(scheduler.request(arm))
+            assertEquals(arm, scheduler.activeVoice)
+            scheduler.update(12.0f)
+
+            val battle = VoiceAnnouncerScheduler.selectBattleStartCallout(wave)
+            assertTrue(scheduler.request(battle))
+            assertEquals(battle, scheduler.activeVoice)
+            scheduler.update(28.0f)
+
+            val ceasefire = VoiceAnnouncerScheduler.selectCeasefireCallout(wave)
+            assertTrue(scheduler.request(ceasefire))
+            assertFalse(scheduler.request(VoiceCallout.REBUILD, allowQueueAfterActivePhase = true))
+            assertEquals(ceasefire, scheduler.activeVoice)
+            assertEquals(VoiceCallout.REBUILD, scheduler.pendingVoice)
+
+            // Wait through clip duration + breath gap; REBUILD begins cleanly with zero overlap.
+            scheduler.update(1.2f)
+            assertEquals(VoiceCallout.REBUILD, scheduler.activeVoice)
+            assertNull(scheduler.pendingVoice)
+            scheduler.update(14.0f)
+        }
+
+        assertEquals(
+            listOf(
+                VoiceCallout.PLACE_YOUR_CANNONS,
+                VoiceCallout.READY_AIM_FIRE,
+                VoiceCallout.CEASE_FIRE,
+                VoiceCallout.REBUILD,
+                VoiceCallout.PLACE_CANNONS,
+                VoiceCallout.OPEN_FIRE,
+                VoiceCallout.CEASEFIRE,
+                VoiceCallout.REBUILD,
+                VoiceCallout.PLACE_YOUR_CANNONS,
+                VoiceCallout.READY_AIM_FIRE,
+                VoiceCallout.CEASE_FIRE,
+                VoiceCallout.REBUILD,
+                VoiceCallout.PLACE_CANNONS,
+                VoiceCallout.OPEN_FIRE,
+                VoiceCallout.CEASEFIRE,
+                VoiceCallout.REBUILD,
+                VoiceCallout.PLACE_YOUR_CANNONS,
+                VoiceCallout.READY_AIM_FIRE,
+                VoiceCallout.CEASE_FIRE,
+                VoiceCallout.REBUILD,
+            ),
+            played,
+        )
+        assertTrue("No phase transition should preempt/overlap another when spaced across waves", stopped.isEmpty())
+    }
+
+    @Test
+    fun classicCalloutsRespectPreemptionCooldownAndMute() {
+        val played = mutableListOf<VoiceCallout>()
+        val stopped = mutableListOf<VoiceCallout>()
+        val scheduler = newScheduler(played, stopped, durationSec = 1.0f)
+
+        // Rapid double-trigger of PLACE_YOUR_CANNONS is blocked by cooldown.
+        assertTrue(scheduler.request(VoiceCallout.PLACE_YOUR_CANNONS))
+        scheduler.update(0.3f)
+        assertFalse(scheduler.request(VoiceCallout.PLACE_YOUR_CANNONS))
+
+        // Critical OVERRUN preempts active CEASE_FIRE and discards queued REBUILD.
+        scheduler.update(1.0f)
+        assertTrue(scheduler.request(VoiceCallout.CEASE_FIRE))
+        assertFalse(scheduler.request(VoiceCallout.REBUILD, allowQueueAfterActivePhase = true))
+        assertTrue(scheduler.request(VoiceCallout.OVERRUN))
+        assertEquals(listOf(VoiceCallout.CEASE_FIRE), stopped)
+        assertNull(scheduler.pendingVoice)
+        assertEquals(VoiceCallout.OVERRUN, scheduler.activeVoice)
+
+        // Master mute / disabling voice stops active READY_AIM_FIRE and suppresses new requests.
+        scheduler.update(1.2f)
+        assertTrue(scheduler.request(VoiceCallout.READY_AIM_FIRE))
+        scheduler.enabled = false
+        assertEquals(listOf(VoiceCallout.CEASE_FIRE, VoiceCallout.READY_AIM_FIRE), stopped)
+        assertNull(scheduler.activeVoice)
+        assertFalse(scheduler.request(VoiceCallout.PLACE_YOUR_CANNONS))
     }
 }

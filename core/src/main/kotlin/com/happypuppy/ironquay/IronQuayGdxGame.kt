@@ -106,7 +106,14 @@ class IronQuayGdxGame(
     private val touchWorldScratch = Vector2()
     private val cannonPadsScratch: MutableList<GridCoord> = ArrayList(64)
     private val audioCueConsumer: (SimAudioCue) -> Unit = { cue ->
-        audioController.handleCue(cue.event, cue.side, cue.worldX, engine.state.phase, engine.state.phaseTimer)
+        audioController.handleCue(
+            cue.event,
+            cue.side,
+            cue.worldX,
+            engine.state.phase,
+            engine.state.phaseTimer,
+            engine.state.wave,
+        )
     }
 
     private var saveData: IronQuaySaveData = IronQuaySaveData()

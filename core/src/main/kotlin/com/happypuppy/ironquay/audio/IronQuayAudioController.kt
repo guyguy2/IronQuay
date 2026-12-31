@@ -156,6 +156,7 @@ class IronQuayAudioController(
         worldX: Float,
         phase: HarborPhase = HarborPhase.BATTLE,
         phaseTimer: Float = 0f,
+        wave: Int = 1,
     ) {
         if (disposed) return
         val pan = worldXToPan(worldX)
@@ -166,7 +167,7 @@ class IronQuayAudioController(
                 requestVoice(VoiceCallout.READY)
             }
             SimAudioEvent.PHASE_ARM -> {
-                requestVoice(VoiceCallout.PLACE_CANNONS)
+                requestVoice(VoiceAnnouncerScheduler.selectArmCallout(wave))
             }
             SimAudioEvent.CANNON_FIRE -> {
                 playSfx(SfxKey.CANNON_SNAP, volume = 0.88f * sideGain, pan = pan, pitchJitter = 0.05f)
@@ -235,13 +236,13 @@ class IronQuayAudioController(
             SimAudioEvent.WAVE_START -> {
                 playSfx(SfxKey.OVERDRIVE_HORN, volume = 0.78f, pan = 0f, pitchJitter = 0f)
                 duckMusic(VOICE_DUCK_FACTOR)
-                requestVoice(VoiceCallout.OPEN_FIRE)
+                requestVoice(VoiceAnnouncerScheduler.selectBattleStartCallout(wave))
             }
             SimAudioEvent.WAVE_CLEAR -> {
                 requestVoice(VoiceCallout.WAVE_CLEAR)
             }
             SimAudioEvent.CEASEFIRE -> {
-                requestVoice(VoiceCallout.CEASEFIRE)
+                requestVoice(VoiceAnnouncerScheduler.selectCeasefireCallout(wave))
             }
             SimAudioEvent.PHASE_REPAIR -> {
                 requestVoice(VoiceCallout.REBUILD, allowQueueAfterActivePhase = true)
