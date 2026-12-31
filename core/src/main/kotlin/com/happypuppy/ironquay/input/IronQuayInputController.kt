@@ -423,13 +423,13 @@ class IronQuayInputController(
                 for (i in state.keeps.indices) {
                     val keep = state.keeps[i]
                     val baseD = hypot(px - keep.centerX, py - keep.centerY)
-                    val visualX = HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, layout.gridX)
-                    val visualY = HarborProjection.playfieldToScreenY(
+                    val visualX = layout.gridX + HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, 0f) * layout.playfieldScale
+                    val visualY = layout.gridY + HarborProjection.playfieldToScreenY(
                         keep.centerX,
                         keep.centerY,
                         HarborProjection.KEEP_TOWER_HEIGHT * 0.55f,
-                        layout.gridY,
-                    )
+                        0f,
+                    ) * layout.playfieldScale
                     val d = minOf(baseD, hypot(worldX - visualX, worldY - visualY))
                     if (d <= nearestDist) {
                         nearestDist = d
@@ -508,8 +508,8 @@ class IronQuayInputController(
                     }
                     playfieldMovedBeyondSlop = true
                 }
-                val dsx = (worldX - playfieldLastX) * TRACKPAD_GAIN
-                val dsy = (worldY - playfieldLastY) * TRACKPAD_GAIN
+                val dsx = (worldX - playfieldLastX) * TRACKPAD_GAIN / layout.playfieldScale
+                val dsy = (worldY - playfieldLastY) * TRACKPAD_GAIN / layout.playfieldScale
                 val dCol = HarborProjection.screenDeltaToColDelta(dsx, dsy)
                 val dRow = HarborProjection.screenDeltaToRowDelta(dsx, dsy)
                 playfieldLastX = worldX
@@ -566,15 +566,17 @@ class IronQuayInputController(
                 if (movedBeyondSlop) return true
                 if (state.phase != HarborPhase.REPAIR) return true
 
+                val ux = unscaleX(worldX, layout)
+                val uy = unscaleY(worldY, layout)
                 val tappedOnGhost = isPointInsideActiveGhost(px, py, engine) ||
                     isPointInsideActiveGhost(
-                        HarborProjection.screenToPlayfieldX(worldX, worldY, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT * 0.55f),
-                        HarborProjection.screenToPlayfieldY(worldX, worldY, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT * 0.55f),
+                        HarborProjection.screenToPlayfieldX(ux, uy, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT * 0.55f),
+                        HarborProjection.screenToPlayfieldY(ux, uy, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT * 0.55f),
                         engine,
                     ) ||
                     isPointInsideActiveGhost(
-                        HarborProjection.screenToPlayfieldX(worldX, worldY, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT),
-                        HarborProjection.screenToPlayfieldY(worldX, worldY, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT),
+                        HarborProjection.screenToPlayfieldX(ux, uy, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT),
+                        HarborProjection.screenToPlayfieldY(ux, uy, layout.gridX, layout.gridY, HarborProjection.WALL_1HP_HEIGHT),
                         engine,
                     )
                 if (tappedOnGhost) {
@@ -770,11 +772,17 @@ class IronQuayInputController(
         dockPressedControl = null
     }
 
+    private fun unscaleX(worldX: Float, layout: HarborViewportLayout): Float =
+        layout.gridX + (worldX - layout.gridX) / layout.playfieldScale
+
+    private fun unscaleY(worldY: Float, layout: HarborViewportLayout): Float =
+        layout.gridY + (worldY - layout.gridY) / layout.playfieldScale
+
     private fun toPlayfieldX(worldX: Float, worldY: Float, layout: HarborViewportLayout): Float =
-        HarborProjection.screenToPlayfieldX(worldX, worldY, layout.gridX, layout.gridY)
+        HarborProjection.screenToPlayfieldX(unscaleX(worldX, layout), unscaleY(worldY, layout), layout.gridX, layout.gridY)
 
     private fun toPlayfieldY(worldX: Float, worldY: Float, layout: HarborViewportLayout): Float =
-        HarborProjection.screenToPlayfieldY(worldX, worldY, layout.gridX, layout.gridY)
+        HarborProjection.screenToPlayfieldY(unscaleX(worldX, layout), unscaleY(worldY, layout), layout.gridX, layout.gridY)
 
     private fun rectContainsWithSlop(rect: HitRect, x: Float, y: Float, slop: Float): Boolean =
         x >= rect.x - slop && x <= rect.x + rect.w + slop &&

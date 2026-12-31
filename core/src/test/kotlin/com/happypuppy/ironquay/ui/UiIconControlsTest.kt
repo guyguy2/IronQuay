@@ -50,6 +50,188 @@ class UiIconControlsTest {
         ),
     )
 
+    private val constrainedViewports = listOf(
+        ViewportCase(
+            name = "960x540_cutout_left_71",
+            worldW = 960f,
+            worldH = 540f,
+            safeTop = 0f,
+            safeBottom = 0f,
+            safeLeft = 71f,
+            safeRight = 0f,
+            expectedBarY = 484f,
+            expectedDockGap = 8f,
+        ),
+        ViewportCase(
+            name = "960x540_cutout_right_71",
+            worldW = 960f,
+            worldH = 540f,
+            safeTop = 0f,
+            safeBottom = 0f,
+            safeLeft = 0f,
+            safeRight = 71f,
+            expectedBarY = 484f,
+            expectedDockGap = 8f,
+        ),
+        ViewportCase(
+            name = "960x540_cutout_both_71",
+            worldW = 960f,
+            worldH = 540f,
+            safeTop = 0f,
+            safeBottom = 0f,
+            safeLeft = 71f,
+            safeRight = 71f,
+            expectedBarY = 484f,
+            expectedDockGap = 8f,
+        ),
+        ViewportCase(
+            name = "960x720_foldable_4_3_cutouts",
+            worldW = 960f,
+            worldH = 720f,
+            safeTop = 0f,
+            safeBottom = 0f,
+            safeLeft = 48f,
+            safeRight = 48f,
+            expectedBarY = 664f,
+            expectedDockGap = 8f,
+        ),
+        ViewportCase(
+            name = "960x540_exact_936",
+            worldW = 960f,
+            worldH = 540f,
+            safeTop = 0f,
+            safeBottom = 0f,
+            safeLeft = 12f,
+            safeRight = 12f,
+            expectedBarY = 484f,
+            expectedDockGap = 8f,
+        ),
+    )
+
+    @Test
+    fun constrainedSafeWidthScalesPlayfieldAndPreventsDockAndTopBarClipping() {
+        val layout = HarborViewportLayout()
+        val controls = mutableListOf<UiControlSpec>()
+        val scenarios = listOf(
+            HarborPhase.TITLE to ActiveModal.NONE,
+            HarborPhase.SELECT_KEEP to ActiveModal.NONE,
+            HarborPhase.ARM to ActiveModal.NONE,
+            HarborPhase.REPAIR to ActiveModal.NONE,
+            HarborPhase.BATTLE to ActiveModal.NONE,
+            HarborPhase.PAUSED to ActiveModal.PAUSE,
+            HarborPhase.PAUSED to ActiveModal.SETTINGS,
+            HarborPhase.PAUSED to ActiveModal.HELP,
+            HarborPhase.OVERRUN to ActiveModal.OVERRUN,
+        )
+
+        for (vp in constrainedViewports) {
+            val expectedSafeW = vp.worldW - vp.safeLeft - vp.safeRight
+            for (leftHanded in listOf(false, true)) {
+                layout.recompute(
+                    worldW = vp.worldW,
+                    worldH = vp.worldH,
+                    leftX = 0f,
+                    bottomY = 0f,
+                    safeTop = vp.safeTop,
+                    safeBottom = vp.safeBottom,
+                    safeLeft = vp.safeLeft,
+                    safeRight = vp.safeRight,
+                    leftHandedDock = leftHanded,
+                )
+
+                val tag = "${vp.name} leftHanded=$leftHanded"
+                assertEquals("safeWidth on $tag", expectedSafeW, layout.safeWidth, 0.01f)
+                assertEquals("topBarRect right edge on $tag", layout.safeRightX, layout.topBarRect.x + layout.topBarRect.w, 0.01f)
+                assertEquals("barY on $tag", vp.expectedBarY, layout.barY, 0.01f)
+                assertEquals("dockGap on $tag", vp.expectedDockGap, layout.dockGap, 0.01f)
+                assertTrue("playfieldScale must shrink below 1 on $tag", layout.playfieldScale < 1f)
+                assertTrue("playfieldScale must remain playable on $tag", layout.playfieldScale >= 0.75f)
+                assertEquals("playfieldRect.w matches scale on $tag", Tuning.PLAYFIELD_SCREEN_WIDTH * layout.playfieldScale, layout.playfieldRect.w, 0.01f)
+                assertEquals("playfieldRect.h matches scale on $tag", Tuning.PLAYFIELD_SCREEN_HEIGHT * layout.playfieldScale, layout.playfieldRect.h, 0.01f)
+
+                assertTrue("dockRect keeps full width on $tag", layout.dockRect.w >= Tuning.DOCK_WIDTH - 0.01f)
+                assertTrue("dockRect keeps full height on $tag", layout.dockRect.h >= Tuning.PLAYFIELD_SCREEN_HEIGHT - 0.01f)
+                assertTrue("dockRect left clears border stroke inside safeLeft on $tag", layout.dockRect.x >= layout.safeLeftX + 2.2f - 0.01f)
+                assertTrue("dockRect right clears border stroke inside safeRight on $tag", layout.dockRect.x + layout.dockRect.w <= layout.safeRightX - 2.2f + 0.01f)
+                assertTrue("playfield inside safeLeft on $tag", layout.playfieldRect.x >= layout.safeLeftX - 0.01f)
+                assertTrue("playfield inside safeRight on $tag", layout.playfieldRect.x + layout.playfieldRect.w <= layout.safeRightX + 0.01f)
+                assertTrue("playfield vertically inside [safeBottom, barY] on $tag", layout.playfieldRect.y >= layout.safeBottomY - 0.01f && layout.playfieldRect.y + layout.playfieldRect.h <= layout.barY + 0.01f)
+                assertTrue("dock vertically inside [safeBottom, barY] on $tag", layout.dockRect.y >= layout.safeBottomY - 0.01f && layout.dockRect.y + layout.dockRect.h <= layout.barY + 0.01f)
+                assertFalse("playfield and dock must not overlap on $tag", layout.playfieldRect.overlaps(layout.dockRect))
+
+                val expectedGap = if (!leftHanded) {
+                    layout.dockRect.x - (layout.playfieldRect.x + layout.playfieldRect.w)
+                } else {
+                    layout.playfieldRect.x - (layout.dockRect.x + layout.dockRect.w)
+                }
+                assertEquals("gap between playfield and dock on $tag", vp.expectedDockGap, expectedGap, 0.01f)
+
+                val pills = listOf(
+                    layout.hudWavePillRect,
+                    layout.hudPhaseStripRect,
+                    layout.hudTimerPillRect,
+                    layout.hudCastlesPillRect,
+                    layout.hudScorePillRect,
+                )
+                for (p in pills) {
+                    assertTrue(
+                        "top bar pill $p outside topBarInfoRect ${layout.topBarInfoRect} on $tag",
+                        p.x >= layout.topBarInfoRect.x - 0.01f &&
+                            p.x + p.w <= layout.topBarInfoRect.x + layout.topBarInfoRect.w + 0.01f,
+                    )
+                    assertFalse("top bar pill $p overlaps HUD_HELP on $tag", p.overlaps(layout.rectOf(UiControlId.HUD_HELP)))
+                }
+                for (i in 0 until pills.size - 1) {
+                    assertFalse("top bar pills $i and ${i + 1} overlap on $tag", pills[i].overlaps(pills[i + 1]))
+                }
+
+                val settings = IronQuaySettings(leftHandedDock = leftHanded, reticleAiming = true)
+                for ((phase, modal) in scenarios) {
+                    layout.recompute(
+                        worldW = vp.worldW,
+                        worldH = vp.worldH,
+                        leftX = 0f,
+                        bottomY = 0f,
+                        safeTop = vp.safeTop,
+                        safeBottom = vp.safeBottom,
+                        safeLeft = vp.safeLeft,
+                        safeRight = vp.safeRight,
+                        leftHandedDock = leftHanded,
+                        modal = modal,
+                    )
+                    layout.collectActiveControls(phase, modal, settings, controls)
+                    val ctx = "$tag phase=$phase modal=$modal"
+                    for (c in controls) {
+                        assertTrue("${c.id} width ${c.rect.w} < 48 on $ctx", c.rect.w >= Tuning.MIN_TOUCH_TARGET - 0.01f)
+                        assertTrue("${c.id} height ${c.rect.h} < 48 on $ctx", c.rect.h >= Tuning.MIN_TOUCH_TARGET - 0.01f)
+                        assertTrue(
+                            "${c.id} outside safe X [${layout.safeLeftX}, ${layout.safeRightX}] on $ctx: ${c.rect}",
+                            c.rect.x >= layout.safeLeftX - 0.01f && c.rect.x + c.rect.w <= layout.safeRightX + 0.01f,
+                        )
+                        if (c.id.name.startsWith("DOCK_")) {
+                            assertTrue(
+                                "Dock button ${c.id} outside dockRect ${layout.dockRect} on $ctx: ${c.rect}",
+                                c.rect.x >= layout.dockRect.x - 0.01f &&
+                                    c.rect.x + c.rect.w <= layout.dockRect.x + layout.dockRect.w + 0.01f &&
+                                    c.rect.y >= layout.dockRect.y - 0.01f &&
+                                    c.rect.y + c.rect.h <= layout.dockRect.y + layout.dockRect.h + 0.01f,
+                            )
+                        }
+                    }
+                    for (i in controls.indices) {
+                        for (j in i + 1 until controls.size) {
+                            val a = controls[i]
+                            val b = controls[j]
+                            assertFalse("Controls ${a.id} and ${b.id} overlap on $ctx", a.rect.overlaps(b.rect))
+                            val gap = edgeToEdgeGap(a.rect, b.rect)
+                            assertTrue("Controls ${a.id} and ${b.id} gap $gap < 8 on $ctx", gap >= Tuning.MIN_CONTROL_GAP - 0.01f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun playfieldDockAndTopBarMeetSafeAreaClearanceAndMirroring() {
         val layout = HarborViewportLayout()

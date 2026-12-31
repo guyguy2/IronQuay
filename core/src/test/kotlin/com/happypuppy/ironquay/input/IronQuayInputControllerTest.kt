@@ -507,4 +507,100 @@ class IronQuayInputControllerTest {
         controller.update(0.36f, engine, settings, ActiveModal.NONE, false)
         assertTrue("Expected >= 3 shells in 0.36s with 9 active cannons", activePlayerShellCount(engine) >= 3)
     }
+
+    @Test
+    fun scaledPlayfieldWithLeftCutoutMapsTapsAndTrackpadDragsAccurately() {
+        for (leftHanded in listOf(false, true)) {
+            val layout = HarborViewportLayout().apply {
+                recompute(
+                    worldW = Tuning.VIRTUAL_WIDTH,
+                    worldH = Tuning.VIRTUAL_HEIGHT,
+                    safeLeft = 71f,
+                    safeRight = 0f,
+                    leftHandedDock = leftHanded,
+                )
+            }
+            assertTrue("Expected scaled playfield under 889u safe width", layout.playfieldScale < 1f)
+
+            val engine = IronQuayEngine(seed = 123L)
+            engine.startMatch(mapIndex = 0, seed = 123L)
+            val keep = engine.state.keeps[1]
+            val keepSx = layout.gridX + HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, 0f) * layout.playfieldScale
+            val keepSy = layout.gridY + HarborProjection.playfieldToScreenY(
+                keep.centerX,
+                keep.centerY,
+                HarborProjection.KEEP_TOWER_HEIGHT * 0.5f,
+                0f,
+            ) * layout.playfieldScale
+            assertTrue("Keep screen coord must lie inside scaled playfieldRect", layout.playfieldRect.contains(keepSx, keepSy))
+
+            val controller = IronQuayInputController(RecordingListener())
+            val tapSettings = IronQuaySettings(tapPlaceWalls = true, leftHandedDock = leftHanded)
+            controller.touchDown(keepSx, keepSy, 0, engine, layout, tapSettings, ActiveModal.NONE, false)
+            controller.touchUp(keepSx, keepSy, 0, engine, layout, tapSettings, ActiveModal.NONE, false)
+            assertEquals("Expected KEEP tap on scaled playfield to enter ARM", HarborPhase.ARM, engine.state.phase)
+
+            // Place all starter cannons via scaled screen coordinates.
+            for (pad in keep.spec.starterCannonPads) {
+                val px = layout.gridX + HarborProjection.gridToScreenX(pad.col + 1f, pad.row + 1f, 0f) * layout.playfieldScale
+                val py = layout.gridY + HarborProjection.gridToScreenY(pad.col + 1f, pad.row + 1f, HarborProjection.LAND_LEVEL_Z, 0f) * layout.playfieldScale
+                controller.touchDown(px, py, 0, engine, layout, tapSettings, ActiveModal.NONE, false)
+                controller.touchUp(px, py, 0, engine, layout, tapSettings, ActiveModal.NONE, false)
+            }
+            assertEquals("Expected manual ARM placements to enter BATTLE", HarborPhase.BATTLE, engine.state.phase)
+
+            repeat(3000) {
+                if (engine.state.phase == HarborPhase.BATTLE) engine.fixedStep()
+            }
+            assertEquals(HarborPhase.REPAIR, engine.state.phase)
+
+            // Sample buildable cells across the scaled playfield using Tap-Place.
+            var tested = 0
+            for (r in 0 until Tuning.GRID_ROWS step 3) {
+                for (c in 0 until Tuning.GRID_COLS step 4) {
+                    if (!engine.state.grid.cell(c, r).isBuildableForWall()) continue
+                    engine.state.activePiece = PolyominoPiece(PolyominoKind.SINGLE_1X1, 0, WallMaterial.TIMBER_1HP)
+                    val tx = layout.gridX + HarborProjection.gridToScreenX(c + 0.5f, r + 0.5f, 0f) * layout.playfieldScale
+                    val ty = layout.gridY + HarborProjection.gridToScreenY(c + 0.5f, r + 0.5f, HarborProjection.LAND_LEVEL_Z, 0f) * layout.playfieldScale
+                    assertTrue("Scaled cell ($c,$r) must lie inside playfieldRect", layout.playfieldRect.contains(tx, ty))
+                    controller.touchDown(tx, ty, 0, engine, layout, tapSettings, ActiveModal.NONE, false)
+                    controller.touchUp(tx, ty, 0, engine, layout, tapSettings, ActiveModal.NONE, false)
+                    assertTrue("Scaled Tap-Place must hit exact cell ($c,$r) lh=$leftHanded", engine.state.grid.cell(c, r).hasIntactWall)
+                    tested++
+                }
+            }
+            assertTrue("Expected >= 12 sampled buildable cells (tested $tested)", tested >= 12)
+
+            // Verify Trackpad drag delta scales inversely with playfieldScale.
+            val trackpadSettings = IronQuaySettings(tapPlaceWalls = false, leftHandedDock = leftHanded)
+            engine.state.activePiece = PolyominoPiece(PolyominoKind.SINGLE_1X1, 0, WallMaterial.TIMBER_1HP)
+            engine.moveGhostToFractional(4.5f, 7.5f)
+            val startCol = engine.state.ghostCursorCol
+            val startX = layout.gridX + 300f * layout.playfieldScale
+            val startY = layout.gridY + 200f * layout.playfieldScale
+            controller.touchDown(startX, startY, 0, engine, layout, trackpadSettings, ActiveModal.NONE, false)
+            controller.touchDragged(
+                startX + HarborProjection.EAST_X * layout.playfieldScale * 2f,
+                startY + HarborProjection.EAST_Y * layout.playfieldScale * 2f,
+                0,
+                engine,
+                layout,
+                trackpadSettings,
+                ActiveModal.NONE,
+                false,
+            )
+            controller.touchUp(
+                startX + HarborProjection.EAST_X * layout.playfieldScale * 2f,
+                startY + HarborProjection.EAST_Y * layout.playfieldScale * 2f,
+                0,
+                engine,
+                layout,
+                trackpadSettings,
+                ActiveModal.NONE,
+                false,
+            )
+            val expectedDelta = 2f * 1.15f
+            assertEquals("Trackpad drag should scale 1:1 with visual tiles", startCol + expectedDelta, engine.state.ghostCursorCol, 0.05f)
+        }
+    }
 }

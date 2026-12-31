@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
+import com.badlogic.gdx.math.Matrix4
 import com.happypuppy.ironquay.sim.CannonEntity
 import com.happypuppy.ironquay.sim.GhostPlacement
 import com.happypuppy.ironquay.sim.GridCoord
@@ -116,6 +117,8 @@ internal class IsoHarborWorldRenderer {
     private val breachArrow = IronQuayUiPalette.rgb(Tuning.BREACH_ARROW_HEX)
     private val ghostValid = IronQuayUiPalette.rgb(Tuning.GHOST_VALID_HEX)
     private val ghostInvalid = IronQuayUiPalette.rgb(Tuning.GHOST_INVALID_HEX)
+    private val worldTransform = Matrix4()
+    private val identityMatrix = Matrix4()
 
     fun render(
         shapes: ShapeRenderer,
@@ -128,6 +131,7 @@ internal class IsoHarborWorldRenderer {
         vfxPool: Array<IronQuayWorldRenderer.VfxInstance>,
         gridX: Float,
         gridY: Float,
+        playfieldScale: Float = 1f,
         leftX: Float,
         bottomY: Float,
         worldW: Float,
@@ -150,54 +154,65 @@ internal class IsoHarborWorldRenderer {
         // 1. Sunlit Mediterranean sea & sky horizon filling full ExtendViewport (zero pillarboxes).
         drawMediterraneanBackdrop(shapes, theme, leftX, bottomY, worldW, worldH, waveT)
 
+        // When safe width constrains the harbor (< 944u), uniformly scale the diorama frame around (gridX, gridY).
+        val scaled = playfieldScale < 0.9999f
+        val localGridX = if (scaled) 0f else gridX
+        val localGridY = if (scaled) 0f else gridY
+        if (scaled) {
+            shapes.end()
+            worldTransform.idt().translate(gridX, gridY, 0f).scale(playfieldScale, playfieldScale, 1f)
+            shapes.transformMatrix = worldTransform
+            shapes.begin(ShapeRenderer.ShapeType.Filled)
+        }
+
         // 2. Soft drop shadow + 3D cutaway plinth under the angled 25x14 harbor diorama slab.
-        drawDioramaPlinth(shapes, grid, gridX, gridY)
+        drawDioramaPlinth(shapes, grid, localGridX, localGridY)
 
         // 3. Back-to-front terrain & sea plane + 10u limestone coastal cliffs + courtyards + craters.
-        drawTerrainAndCliffs(shapes, theme, state, gridX, gridY, waveT, reducedMotion)
+        drawTerrainAndCliffs(shapes, theme, state, localGridX, localGridY, waveT, reducedMotion)
 
         // 4. Crisp angled alignment grid during placement phases.
         if (state.phase == HarborPhase.REPAIR || state.phase == HarborPhase.ARM) {
-            drawIsoPlacementGrid(shapes, theme, grid, gridX, gridY)
+            drawIsoPlacementGrid(shapes, theme, grid, localGridX, localGridY)
         }
 
         // 5. Valid 2x2 cannon pad highlights during manual ARM cannon placement.
         if (state.phase == HarborPhase.ARM && cannonPads.isNotEmpty()) {
-            drawIsoCannonPadHighlights(shapes, theme, cannonPads, gridX, gridY, waveT, reducedMotion)
+            drawIsoCannonPadHighlights(shapes, theme, cannonPads, localGridX, localGridY, waveT, reducedMotion)
         }
 
         // 6. Strict back-to-front diagonal painter sweep for all 3D entities:
         //    Walls, Keeps, Cannons, Sappers, and floating 3D Naval Ships.
-        drawEntitiesPainterSweep(shapes, theme, state, gridX, gridY, waveT, reducedMotion)
+        drawEntitiesPainterSweep(shapes, theme, state, localGridX, localGridY, waveT, reducedMotion)
 
         // 7. Pulsing 3D coral breach markers during REPAIR.
         if (state.phase == HarborPhase.REPAIR) {
-            drawIsoBreachHints(shapes, state, gridX, gridY, waveT, reducedMotion)
+            drawIsoBreachHints(shapes, state, localGridX, localGridY, waveT, reducedMotion)
         }
 
         // 8. Extruded translucent 3D polyomino ghost walls during REPAIR.
         val ghost = state.ghostPlacement
         if (ghost != null && state.phase == HarborPhase.REPAIR) {
-            drawIsoGhostPolyomino(shapes, theme, state, ghost, gridX, gridY, waveT, reducedMotion)
+            drawIsoGhostPolyomino(shapes, theme, state, ghost, localGridX, localGridY, waveT, reducedMotion)
         }
 
         // 9. Raised 2.5D parabolic shell arcs with projected ground/sea shadows.
-        drawIsoShells(shapes, theme, state, gridX, gridY)
+        drawIsoShells(shapes, theme, state, localGridX, localGridY)
 
         // 10. Projected VFX splashes, explosions, and courtyard seal rings.
-        drawIsoVfxPool(shapes, vfxPool, grid, gridX, gridY, reducedMotion)
+        drawIsoVfxPool(shapes, vfxPool, grid, localGridX, localGridY, reducedMotion)
 
         // 11. Battle tap-fire pulse & optional drag-reticle projected onto the 45-degree plane.
         if (tapPulseTimer > 0f) {
             val zTap = surfaceElevationAtPlayfield(grid, tapPulseX, tapPulseY)
-            val tx = HarborProjection.playfieldToScreenX(tapPulseX, tapPulseY, gridX)
-            val ty = HarborProjection.playfieldToScreenY(tapPulseX, tapPulseY, zTap, gridY)
+            val tx = HarborProjection.playfieldToScreenX(tapPulseX, tapPulseY, localGridX)
+            val ty = HarborProjection.playfieldToScreenY(tapPulseX, tapPulseY, zTap, localGridY)
             drawIsoTapPulse(shapes, tx, ty, tapPulseTimer)
         }
         if (showReticle) {
             val zRet = surfaceElevationAtPlayfield(grid, reticlePlayfieldX, reticlePlayfieldY)
-            val rx = HarborProjection.playfieldToScreenX(reticlePlayfieldX, reticlePlayfieldY, gridX)
-            val ry = HarborProjection.playfieldToScreenY(reticlePlayfieldX, reticlePlayfieldY, zRet, gridY)
+            val rx = HarborProjection.playfieldToScreenX(reticlePlayfieldX, reticlePlayfieldY, localGridX)
+            val ry = HarborProjection.playfieldToScreenY(reticlePlayfieldX, reticlePlayfieldY, zRet, localGridY)
             drawIsoReticle(shapes, rx, ry, waveT, reducedMotion)
         }
 
@@ -217,12 +232,12 @@ internal class IsoHarborWorldRenderer {
             if (showKeepCallouts) {
                 for (i in state.keeps.indices) {
                     val keep = state.keeps[i]
-                    val kx = HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, gridX)
+                    val kx = HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, localGridX)
                     val ky = HarborProjection.playfieldToScreenY(
                         keep.centerX,
                         keep.centerY,
                         HarborProjection.KEEP_TOWER_HEIGHT + HarborProjection.KEEP_ROOF_HEIGHT + 22f,
-                        gridY,
+                        localGridY,
                     )
                     IronQuayUiPrimitives.drawBorderedRect(
                         shapes, kx - 34f, ky - 8f, 68f, 16f, 5f, theme.hudBg, theme.hudBorder, 1.5f,
@@ -232,30 +247,33 @@ internal class IsoHarborWorldRenderer {
             if (closeGhost != null) {
                 val bw = PolyominoBag.widthFor(closeGhost.piece)
                 val bh = PolyominoBag.heightFor(closeGhost.piece)
-                val cx = HarborProjection.gridToScreenX(closeGhost.anchorCol + bw * 0.5f, closeGhost.anchorRow + bh * 0.5f, gridX)
+                val cx = HarborProjection.gridToScreenX(closeGhost.anchorCol + bw * 0.5f, closeGhost.anchorRow + bh * 0.5f, localGridX)
                 val cy = HarborProjection.gridToScreenY(
                     closeGhost.anchorCol + bw * 0.5f,
                     closeGhost.anchorRow + bh * 0.5f,
                     HarborProjection.WALL_1HP_HEIGHT + 16f,
-                    gridY,
-                ).coerceAtMost(gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT - 12f)
+                    localGridY,
+                ).coerceAtMost(localGridY + Tuning.PLAYFIELD_SCREEN_HEIGHT - 12f)
                 IronQuayUiPrimitives.drawBorderedRect(
                     shapes, cx - 26f, cy - 8f, 52f, 16f, 5f, theme.hudBg, theme.courtyardSealFlash, 1.5f,
                 )
             }
             shapes.end()
 
+            if (scaled) {
+                batch.transformMatrix = worldTransform
+            }
             batch.begin()
             val badgeScale = IronQuayTypography.BADGE * 0.72f * fontScaleFactor
             if (showKeepCallouts) {
                 for (i in state.keeps.indices) {
                     val keep = state.keeps[i]
-                    val kx = HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, gridX)
+                    val kx = HarborProjection.playfieldToScreenX(keep.centerX, keep.centerY, localGridX)
                     val ky = HarborProjection.playfieldToScreenY(
                         keep.centerX,
                         keep.centerY,
                         HarborProjection.KEEP_TOWER_HEIGHT + HarborProjection.KEEP_ROOF_HEIGHT + 22f,
-                        gridY,
+                        localGridY,
                     )
                     IronQuayUiPrimitives.drawCenteredText(
                         batch, font, layout, LABEL_TAP_KEEP, kx, ky, badgeScale, theme.hudAccent,
@@ -265,21 +283,28 @@ internal class IsoHarborWorldRenderer {
             if (closeGhost != null) {
                 val bw = PolyominoBag.widthFor(closeGhost.piece)
                 val bh = PolyominoBag.heightFor(closeGhost.piece)
-                val cx = HarborProjection.gridToScreenX(closeGhost.anchorCol + bw * 0.5f, closeGhost.anchorRow + bh * 0.5f, gridX)
+                val cx = HarborProjection.gridToScreenX(closeGhost.anchorCol + bw * 0.5f, closeGhost.anchorRow + bh * 0.5f, localGridX)
                 val cy = HarborProjection.gridToScreenY(
                     closeGhost.anchorCol + bw * 0.5f,
                     closeGhost.anchorRow + bh * 0.5f,
                     HarborProjection.WALL_1HP_HEIGHT + 16f,
-                    gridY,
-                ).coerceAtMost(gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT - 12f)
+                    localGridY,
+                ).coerceAtMost(localGridY + Tuning.PLAYFIELD_SCREEN_HEIGHT - 12f)
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, LABEL_SEALS, cx, cy, badgeScale, theme.courtyardSealFlash,
                 )
             }
             batch.end()
+            if (scaled) {
+                batch.transformMatrix = identityMatrix
+            }
 
             // Re-enable GL_BLEND after SpriteBatch.end() for subsequent HUD draws.
             IronQuayUiPrimitives.enableAlphaBlend()
+        }
+
+        if (scaled) {
+            shapes.transformMatrix = identityMatrix
         }
     }
 

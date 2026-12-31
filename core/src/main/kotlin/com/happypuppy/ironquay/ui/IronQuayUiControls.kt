@@ -178,7 +178,11 @@ class HarborViewportLayout {
         private set
     var dockX: Float = 822f
         private set
+    var dockY: Float = BASE_GRID_Y
+        private set
     var dockGap: Float = DOCK_GAP_STANDARD
+        private set
+    var playfieldScale: Float = 1f
         private set
 
     val playfieldRect: HitRect = HitRect()
@@ -272,7 +276,7 @@ class HarborViewportLayout {
         safeRightX = leftX + worldW - safeRight
         safeBottomY = bottomY + safeBottom
         safeTopY = bottomY + worldH - safeTop
-        safeWidth = (safeRightX - safeLeftX).coerceAtLeast(Tuning.VIRTUAL_WIDTH)
+        safeWidth = (safeRightX - safeLeftX).coerceAtLeast(MIN_SAFE_WIDTH)
         safeHeight = (safeTopY - safeBottomY).coerceAtLeast(480f)
         safeCenterX = (safeLeftX + safeRightX) * 0.5f
         safeCenterY = (safeBottomY + safeTopY) * 0.5f
@@ -282,11 +286,11 @@ class HarborViewportLayout {
         barY = safeTopY - barH
         topBarRect.set(safeLeftX, barY, safeWidth, barH)
 
-        // Playfield vertical anchor: fixed 18u above bottomY so 18..466 clears both safeBottom<=18 and barY>=468.
-        val minGridY = bottomY + BASE_GRID_Y
-        val desiredGridY = if (safeBottom > BASE_GRID_Y) bottomY + safeBottom else minGridY
-        val maxGridY = (barY - Tuning.PLAYFIELD_SCREEN_HEIGHT).coerceAtLeast(bottomY)
-        gridY = desiredGridY.coerceAtMost(maxGridY)
+        // Dock stays full 128x448 so dock controls/labels never clip; scale playfield uniformly when constrained.
+        val minDockY = bottomY + BASE_GRID_Y
+        val desiredDockY = if (safeBottom > BASE_GRID_Y) bottomY + safeBottom else minDockY
+        val maxDockY = (barY - Tuning.PLAYFIELD_SCREEN_HEIGHT).coerceAtLeast(bottomY)
+        dockY = desiredDockY.coerceAtMost(maxDockY)
 
         // Horizontal harbor centering with >=8u gap (12u on 960, 16u on wide screens).
         dockGap = when {
@@ -294,18 +298,30 @@ class HarborViewportLayout {
             safeWidth >= Tuning.PLAYFIELD_SCREEN_WIDTH + Tuning.DOCK_WIDTH + DOCK_GAP_STANDARD -> DOCK_GAP_STANDARD
             else -> Tuning.MIN_CONTROL_GAP
         }
-        val totalHarborW = Tuning.PLAYFIELD_SCREEN_WIDTH + dockGap + Tuning.DOCK_WIDTH
+        val minUnscaledWithPad =
+            Tuning.PLAYFIELD_SCREEN_WIDTH + Tuning.MIN_CONTROL_GAP + Tuning.DOCK_WIDTH + HARBOR_BORDER_PAD * 2f
+        playfieldScale = if (safeWidth < minUnscaledWithPad) {
+            val availPlayfieldW = safeWidth - HARBOR_BORDER_PAD * 2f - dockGap - Tuning.DOCK_WIDTH
+            (availPlayfieldW / Tuning.PLAYFIELD_SCREEN_WIDTH).coerceIn(MIN_PLAYFIELD_SCALE, 1f)
+        } else {
+            1f
+        }
+        val playfieldW = Tuning.PLAYFIELD_SCREEN_WIDTH * playfieldScale
+        val playfieldH = Tuning.PLAYFIELD_SCREEN_HEIGHT * playfieldScale
+        gridY = dockY + (Tuning.PLAYFIELD_SCREEN_HEIGHT - playfieldH) * 0.5f
+
+        val totalHarborW = playfieldW + dockGap + Tuning.DOCK_WIDTH
         val harborStartX = safeLeftX + (safeWidth - totalHarborW) * 0.5f
         if (leftHandedDock) {
             dockX = harborStartX
             gridX = dockX + Tuning.DOCK_WIDTH + dockGap
         } else {
             gridX = harborStartX
-            dockX = gridX + Tuning.PLAYFIELD_SCREEN_WIDTH + dockGap
+            dockX = gridX + playfieldW + dockGap
         }
 
-        playfieldRect.set(gridX, gridY, Tuning.PLAYFIELD_SCREEN_WIDTH, Tuning.PLAYFIELD_SCREEN_HEIGHT)
-        dockRect.set(dockX, gridY, Tuning.DOCK_WIDTH, Tuning.PLAYFIELD_SCREEN_HEIGHT)
+        playfieldRect.set(gridX, gridY, playfieldW, playfieldH)
+        dockRect.set(dockX, dockY, Tuning.DOCK_WIDTH, Tuning.PLAYFIELD_SCREEN_HEIGHT)
 
         recomputeTopBarControls()
         recomputeTitleControls()
@@ -327,15 +343,39 @@ class HarborViewportLayout {
         val pillH = 40f
         val pillY = barY + (barH - pillH) * 0.5f
 
-        val waveW = 84f
-        val stripTotalW = 204f
-        val timerW = 94f
-        val castlesW = 84f
-        val fixedCoreW = waveW + stripTotalW + timerW + castlesW
+        val baseWaveW = 84f
+        val baseStripTotalW = 204f
+        val baseTimerW = 94f
+        val baseCastlesW = 84f
+        val baseFixedCoreW = baseWaveW + baseStripTotalW + baseTimerW + baseCastlesW
+        val minScoreW = 124f
         val desiredScoreW = 144f
-        val gap = ((info.w - fixedCoreW - desiredScoreW) / 4f)
-            .coerceIn(Tuning.MIN_CONTROL_GAP, 24f)
-        val scoreW = (info.w - fixedCoreW - gap * 4f).coerceIn(124f, 152f)
+        val minGap = Tuning.MIN_CONTROL_GAP
+        val minUnscaledInfoW = baseFixedCoreW + minScoreW + minGap * 4f
+
+        val waveW: Float
+        val stripTotalW: Float
+        val timerW: Float
+        val castlesW: Float
+        val scoreW: Float
+        val gap: Float
+        if (info.w >= minUnscaledInfoW) {
+            waveW = baseWaveW
+            stripTotalW = baseStripTotalW
+            timerW = baseTimerW
+            castlesW = baseCastlesW
+            gap = ((info.w - baseFixedCoreW - desiredScoreW) / 4f).coerceIn(minGap, 24f)
+            scoreW = (info.w - baseFixedCoreW - gap * 4f).coerceIn(minScoreW, 152f)
+        } else {
+            gap = minGap
+            val availPillsW = (info.w - gap * 4f).coerceAtLeast(100f)
+            val pillScale = (availPillsW / (baseFixedCoreW + minScoreW)).coerceIn(0.4f, 1f)
+            waveW = baseWaveW * pillScale
+            stripTotalW = baseStripTotalW * pillScale
+            timerW = baseTimerW * pillScale
+            castlesW = baseCastlesW * pillScale
+            scoreW = (availPillsW - waveW - stripTotalW - timerW - castlesW).coerceAtLeast(1f)
+        }
 
         val waveX = info.x
         val stripX = waveX + waveW + gap
@@ -642,13 +682,13 @@ class HarborViewportLayout {
         val btnW = Tuning.DOCK_WIDTH - DOCK_INNER_PAD * 2f // 112f >= 104f
 
         // REPAIR: preview box (104) + PLACE (80) + ROTATE (80) + SKIP (56)
-        dockPreviewRect.set(btnX, gridY + 334f, btnW, 104f)
-        rectOf(UiControlId.DOCK_PLACE).set(btnX, gridY + 240f, btnW, 80f)
-        rectOf(UiControlId.DOCK_ROTATE).set(btnX, gridY + 148f, btnW, 80f)
-        rectOf(UiControlId.DOCK_SKIP).set(btnX, gridY + 76f, btnW, 56f)
+        dockPreviewRect.set(btnX, dockY + 334f, btnW, 104f)
+        rectOf(UiControlId.DOCK_PLACE).set(btnX, dockY + 240f, btnW, 80f)
+        rectOf(UiControlId.DOCK_ROTATE).set(btnX, dockY + 148f, btnW, 80f)
+        rectOf(UiControlId.DOCK_SKIP).set(btnX, dockY + 76f, btnW, 56f)
 
         // BATTLE (Reticle mode): prominent thumb-zone FIRE button
-        rectOf(UiControlId.DOCK_FIRE).set(btnX, gridY + 24f, btnW, 112f)
+        rectOf(UiControlId.DOCK_FIRE).set(btnX, dockY + 24f, btnW, 112f)
     }
 
     private fun recomputeAllModals(activeModal: ActiveModal) {
@@ -806,6 +846,9 @@ class HarborViewportLayout {
         const val DOCK_GAP_STANDARD = 12f
         const val DOCK_GAP_WIDE = 16f
         const val DOCK_INNER_PAD = 8f
+        const val MIN_SAFE_WIDTH = 480f
+        const val HARBOR_BORDER_PAD = 4f // Clears drawBorderedRect's 2.2u outer dock border stroke
+        const val MIN_PLAYFIELD_SCALE = 0.4f
 
         private val MAP_DESCRIPTIONS: Array<String> = Array(HarborMapCatalog.MAP_COUNT) { idx ->
             "Select Map ${HarborMapCatalog.mapAt(idx).displayName}"

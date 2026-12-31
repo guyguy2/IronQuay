@@ -464,6 +464,7 @@ class IronQuayGdxGame(
             state = stateToDraw,
             gridX = viewportLayout.gridX,
             gridY = viewportLayout.gridY,
+            playfieldScale = viewportLayout.playfieldScale,
             leftX = leftX,
             bottomY = bottomY,
             worldW = worldW,
