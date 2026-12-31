@@ -399,8 +399,8 @@ class HarborViewportLayout {
                 val canPlace = state == null || state.ghostPlacement?.isValid == true
                 val canSkip = state == null || state.skipCooldown <= 0f
                 out.add(specFor(UiControlId.DOCK_PLACE, ControlTier.TIER2_ICON_LABEL, "Place Wall Piece", "PLACE", enabled = canPlace))
-                out.add(specFor(UiControlId.DOCK_ROTATE, ControlTier.TIER2_ICON_LABEL, "Rotate Wall Piece Clockwise", "ROTATE"))
-                out.add(specFor(UiControlId.DOCK_SKIP, ControlTier.TIER2_ICON_LABEL, "Skip Wall Piece", "SKIP", enabled = canSkip))
+                out.add(specFor(UiControlId.DOCK_ROTATE, ControlTier.TIER1_ICON_ONLY, "Rotate Wall Piece Clockwise", ""))
+                out.add(specFor(UiControlId.DOCK_SKIP, ControlTier.TIER1_ICON_ONLY, "Skip Wall Piece", "", enabled = canSkip))
             }
 
             HarborPhase.BATTLE -> {
@@ -785,5 +785,27 @@ class HarborViewportLayout {
 
         fun scoreContentDescription(score: Int): String =
             "Score: $score points"
+
+        fun armCardContentDescription(pendingCannons: Int): String =
+            "Cannons to place: $pendingCannons. Tap inside courtyard."
+
+        fun battleCardContentDescription(
+            readyCannons: Int,
+            activeCannons: Int,
+            shipsRemaining: Int,
+            reticleAiming: Boolean,
+        ): String {
+            val aimLabel = if (reticleAiming) "Drag reticle and tap fire" else "Tap bay to fire"
+            return "Ready cannons: $readyCannons of $activeCannons. Ships remaining: $shipsRemaining. $aimLabel."
+        }
+
+        fun selectKeepCardContentDescription(): String =
+            "Claim a Home Keep on shore"
+
+        fun skipButtonContentDescription(cooldownSeconds: Int): String = when {
+            cooldownSeconds <= 0 -> "Skip Wall Piece"
+            cooldownSeconds == 1 -> "Skip Wall Piece (1 second cooldown)"
+            else -> "Skip Wall Piece ($cooldownSeconds seconds cooldown)"
+        }
     }
 }

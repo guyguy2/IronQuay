@@ -171,6 +171,199 @@ object IronQuayIcons {
         )
     }
 
+    /** Universal skip-next glyph (`>|`) for skipping the current repair polyomino piece. */
+    fun drawSkipArrow(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        val hh = 8.4f * scale
+        shapes.triangle(cx - 8.2f * scale, cy - hh, cx - 8.2f * scale, cy + hh, cx + 3.2f * scale, cy)
+        IronQuayUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx + 4.4f * scale,
+            cy - hh,
+            3.6f * scale,
+            hh * 2f,
+            1.4f * scale,
+            color,
+        )
+    }
+
+    /** Minimal enclosed courtyard ring with pulsing tap ripple inside for the ARM dock card. */
+    fun drawCourtyardTapSchematic(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        wallColor: Color,
+        courtyardColor: Color,
+        accentColor: Color,
+        dotColor: Color,
+        inkColor: Color,
+        pulse: Float = 0.5f,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val outer = 34f * s
+        val wallThick = 4.6f * s
+        val inner = outer - wallThick * 2f
+        val p = pulse.coerceIn(0f, 1f)
+
+        // Outer ink rim + limestone wall ring + cobalt courtyard floor.
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            cx - outer * 0.5f, cy - outer * 0.5f,
+            outer, outer,
+            radius = 3.2f * s,
+            fill = wallColor,
+            border = inkColor,
+            borderWidth = 1.6f * s,
+        )
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            cx - inner * 0.5f, cy - inner * 0.5f,
+            inner, inner,
+            radius = 1.6f * s,
+            fill = courtyardColor,
+            border = inkColor,
+            borderWidth = 1.1f * s,
+        )
+        // Corner bastion merlons so the square reads unmistakably as a walled courtyard.
+        val merlon = 5.4f * s
+        val ox = outer * 0.5f - merlon * 0.6f
+        val oy = outer * 0.5f - merlon * 0.6f
+        IronQuayUiPrimitives.drawBorderedRect(shapes, cx - ox - merlon * 0.5f, cy + oy - merlon * 0.5f, merlon, merlon, 1.0f * s, wallColor, inkColor, 1.0f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, cx + ox - merlon * 0.5f, cy + oy - merlon * 0.5f, merlon, merlon, 1.0f * s, wallColor, inkColor, 1.0f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, cx - ox - merlon * 0.5f, cy - oy - merlon * 0.5f, merlon, merlon, 1.0f * s, wallColor, inkColor, 1.0f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, cx + ox - merlon * 0.5f, cy - oy - merlon * 0.5f, merlon, merlon, 1.0f * s, wallColor, inkColor, 1.0f * s)
+
+        // Pulsing tap ripple + crisp center placement dot inside courtyard.
+        val ringOuter = (7.2f + p * 3.0f) * s
+        val ringInner = ringOuter - 1.9f * s
+        shapes.color = accentColor
+        shapes.circle(cx, cy, ringOuter, 20)
+        shapes.color = courtyardColor
+        shapes.circle(cx, cy, ringInner, 18)
+        shapes.color = dotColor
+        shapes.circle(cx, cy, 3.3f * s, 12)
+    }
+
+    /** Concentric tap-ripple glyph indicating Tap-to-Fire aim mode in the BATTLE dock card. */
+    fun drawTapRipple(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        ringColor: Color,
+        dotColor: Color,
+        cutoutColor: Color,
+        pulse: Float = 0.5f,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val p = pulse.coerceIn(0f, 1f)
+        val outerR = (10.4f + p * 3.2f) * s
+        val midR = (6.4f + p * 1.4f) * s
+
+        shapes.color = ringColor
+        shapes.circle(cx, cy, outerR, 22)
+        shapes.color = cutoutColor
+        shapes.circle(cx, cy, outerR - 1.8f * s, 20)
+
+        shapes.color = ringColor
+        shapes.circle(cx, cy, midR, 18)
+        shapes.color = cutoutColor
+        shapes.circle(cx, cy, midR - 1.7f * s, 16)
+
+        shapes.color = dotColor
+        shapes.circle(cx, cy, 3.1f * s, 12)
+    }
+
+    /** Reticle framed by four outward drag nubs indicating Drag-Reticle + Fire aim mode. */
+    fun drawDragReticle(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        cutoutColor: Color,
+        arrowColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        drawCrosshair(shapes, cx, cy, color, cutoutColor, scale = s * 0.88f)
+        shapes.color = arrowColor
+        val d = 11.4f * s
+        val tip = 15.2f * s
+        val hw = 3.2f * s
+        shapes.triangle(cx - hw, cy + d, cx + hw, cy + d, cx, cy + tip)
+        shapes.triangle(cx - hw, cy - d, cx + hw, cy - d, cx, cy - tip)
+        shapes.triangle(cx + d, cy - hw, cx + d, cy + hw, cx + tip, cy)
+        shapes.triangle(cx - d, cy - hw, cx - d, cy + hw, cx - tip, cy)
+    }
+
+    /** Concentric pulsing target ring with 4 cardinal ticks framing the SELECT_KEEP castle icon. */
+    fun drawTargetRing(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        ringColor: Color,
+        cutoutColor: Color,
+        pulse: Float = 0.5f,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val p = pulse.coerceIn(0f, 1f)
+        val outerR = (25.5f + p * 4.5f) * s
+        val innerR = 20.5f * s
+        val tickW = 3.0f * s
+        val tickLen = 6.2f * s
+
+        shapes.color = ringColor
+        shapes.circle(cx, cy, outerR, 28)
+        shapes.color = cutoutColor
+        shapes.circle(cx, cy, outerR - 2.6f * s, 26)
+
+        shapes.color = ringColor
+        shapes.circle(cx, cy, innerR, 24)
+        shapes.color = cutoutColor
+        shapes.circle(cx, cy, innerR - 1.8f * s, 22)
+
+        shapes.color = ringColor
+        shapes.rect(cx - tickW * 0.5f, cy + outerR - tickLen * 0.55f, tickW, tickLen)
+        shapes.rect(cx - tickW * 0.5f, cy - outerR - tickLen * 0.45f, tickW, tickLen)
+        shapes.rect(cx + outerR - tickLen * 0.55f, cy - tickW * 0.5f, tickLen, tickW)
+        shapes.rect(cx - outerR - tickLen * 0.45f, cy - tickW * 0.5f, tickLen, tickW)
+    }
+
+    /** Compact armored brass wall-block badge for earned 2-HP Brass Wall status in REPAIR dock. */
+    fun drawBrassWallBadge(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        wallColor: Color,
+        highlightColor: Color,
+        rivetColor: Color,
+        inkColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val w = 24f * s
+        val h = 18f * s
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, cx - w * 0.5f, cy - h * 0.5f, w, h,
+            radius = 2.4f * s,
+            fill = wallColor,
+            border = inkColor,
+            borderWidth = 1.6f * s,
+        )
+        shapes.color = highlightColor
+        shapes.rect(cx - w * 0.5f + 2f * s, cy + h * 0.5f - 5.2f * s, w - 4f * s, 3.2f * s)
+        shapes.color = inkColor
+        shapes.rect(cx - w * 0.5f, cy - 0.8f * s, w, 1.5f * s)
+        shapes.rect(cx - 0.8f * s, cy - h * 0.5f, 1.6f * s, h * 0.5f)
+        shapes.color = rivetColor
+        val rx = w * 0.5f - 3.6f * s
+        val ry = h * 0.5f - 3.6f * s
+        shapes.circle(cx - rx, cy - ry, 1.2f * s, 6)
+        shapes.circle(cx + rx, cy - ry, 1.2f * s, 6)
+    }
+
     /** L-shaped riveted wall stamp glyph for Place button. */
     fun drawStampWall(shapes: ShapeRenderer, cx: Float, cy: Float, fill: Color, outline: Color, scale: Float = 1f) {
         val u = 6.2f * scale

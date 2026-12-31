@@ -13,12 +13,12 @@ import com.happypuppy.ironquay.sim.HarborState
 import com.happypuppy.ironquay.sim.IronQuaySaveData
 import com.happypuppy.ironquay.sim.IronQuaySettings
 import com.happypuppy.ironquay.sim.PolyominoBag
-import com.happypuppy.ironquay.sim.PolyominoKind
 import com.happypuppy.ironquay.sim.PolyominoPiece
 import com.happypuppy.ironquay.sim.Tuning
 import com.happypuppy.ironquay.sim.WallMaterial
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.sin
 
 /**
  * Allocation-free renderer for Iron Quay's focused Title screen, 56u Top HUD Bar with
@@ -63,6 +63,7 @@ class IronQuayHudAndModals {
         bridge: PlatformBridge,
         logoTexture: Texture?,
         reducedMotion: Boolean = false,
+        animSeconds: Float = state.elapsedMatchSeconds,
     ) {
         val settings = saveData.settings
         val phase = state.phase
@@ -102,6 +103,8 @@ class IronQuayHudAndModals {
                 state = state,
                 settings = settings,
                 pressedControlId = pressedControlId,
+                reducedMotion = reducedMotion,
+                animSeconds = animSeconds,
             )
         }
 
@@ -642,10 +645,13 @@ class IronQuayHudAndModals {
         state: HarborState,
         settings: IronQuaySettings,
         pressedControlId: UiControlId?,
+        reducedMotion: Boolean,
+        animSeconds: Float,
     ) {
         val dock = vl.dockRect
         val phase = state.phase
         val theme = HarborThemeGdxPalette.active
+        val pulse = if (reducedMotion) 0.5f else (0.5f + 0.5f * sin(animSeconds.toDouble() * 4.2).toFloat())
 
         IronQuayUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -669,13 +675,19 @@ class IronQuayHudAndModals {
                     radius = 8f,
                     fill = theme.hudCardRow,
                     border = if (isBrassPiece) brassBright else theme.hudBorderSubtle,
-                    borderWidth = if (isBrassPiece) 2.2f else 1.5f,
+                    borderWidth = if (isBrassPiece) 2.6f else 1.5f,
                 )
-                state.activePiece?.let { piece ->
+                val piece = state.activePiece
+                if (piece != null) {
                     drawPolyominoMiniPreview(shapes, theme, preview, piece)
+                } else {
+                    IronQuayUiPrimitives.drawBorderedRect(
+                        shapes, preview.centerX - 18f, preview.centerY - 18f, 36f, 36f,
+                        radius = 4f, fill = theme.hudBgSolid, border = theme.hudBorderSubtle, borderWidth = 1.5f,
+                    )
                 }
 
-                // Read-only status pill below SKIP (gridY + 8..66): earned Brass 2-HP badge or expand hint.
+                // Read-only icon-first status pill below SKIP: earned Brass 2-HP badge or +1 cannon expand hint.
                 val showBrassStatus = isBrassPiece || state.earnedBrassWallCharges > 0
                 val showExpandHint = !showBrassStatus &&
                     state.enclosedKeepCount > 0 &&
@@ -690,69 +702,179 @@ class IronQuayHudAndModals {
                         border = if (showBrassStatus) theme.hudBorder else theme.hudBorderSubtle,
                         borderWidth = if (showBrassStatus) 1.8f else 1.4f,
                     )
+                    if (showBrassStatus) {
+                        IronQuayIcons.drawBrassWallBadge(
+                            shapes,
+                            subPillRect.x + 30f,
+                            subPillRect.centerY,
+                            wallColor = theme.brassWallBody,
+                            highlightColor = theme.brassWallBright,
+                            rivetColor = theme.brassWallHighlight,
+                            inkColor = IronQuayUiPalette.INK,
+                            scale = 1.25f,
+                        )
+                    } else {
+                        IronQuayIcons.drawCannonTopDown(
+                            shapes,
+                            subPillRect.x + 34f,
+                            subPillRect.centerY,
+                            theme.cannonBarrel,
+                            IronQuayUiPalette.INK,
+                            scale = 1.08f,
+                        )
+                    }
                 }
             }
 
             HarborPhase.ARM -> {
-                pillRect.set(dock.x + 8f, dock.y + dock.h - 156f, dock.w - 16f, 144f)
+                pillRect.set(dock.x + 8f, dock.y + dock.h - 160f, dock.w - 16f, 148f)
                 IronQuayUiPrimitives.drawBorderedRect(
                     shapes, pillRect.x, pillRect.y, pillRect.w, pillRect.h,
-                    radius = 8f, fill = theme.hudCardRow, border = theme.hudBorder, borderWidth = 1.5f,
+                    radius = 8f, fill = theme.hudCardRow, border = theme.hudBorder, borderWidth = 1.6f,
                 )
+                // Row 1: cannon icon + xN tabular badge.
                 IronQuayIcons.drawCannonTopDown(
-                    shapes, pillRect.centerX, pillRect.y + pillRect.h - 34f,
-                    theme.cannonBarrel, IronQuayUiPalette.INK, scale = 1.35f,
+                    shapes, pillRect.x + 34f, pillRect.y + 114f,
+                    theme.cannonBarrel, IronQuayUiPalette.INK, scale = 1.20f,
+                )
+                // Subtle horizontal divider separating count from courtyard-tap schematic.
+                shapes.color = theme.hudBorderSubtle
+                shapes.rect(pillRect.x + 12f, pillRect.y + 84f, pillRect.w - 24f, 1.5f)
+                // Row 2: minimal courtyard ring with pulsing tap ripple inside.
+                IronQuayIcons.drawCourtyardTapSchematic(
+                    shapes,
+                    pillRect.centerX,
+                    pillRect.y + 42f,
+                    wallColor = theme.wallHighlight,
+                    courtyardColor = theme.courtyardFill,
+                    accentColor = theme.hudAccent,
+                    dotColor = theme.brassWallBright,
+                    inkColor = IronQuayUiPalette.INK,
+                    pulse = pulse,
+                    scale = 1.38f,
                 )
             }
 
             HarborPhase.BATTLE -> {
+                var readyCannons = 0
+                for (ci in state.cannons.indices) {
+                    val c = state.cannons[ci]
+                    if (c.alive && c.active && c.isReadyToFire()) readyCannons++
+                }
                 pillRect.set(dock.x + 8f, dock.y + dock.h - 178f, dock.w - 16f, 166f)
                 IronQuayUiPrimitives.drawBorderedRect(
                     shapes, pillRect.x, pillRect.y, pillRect.w, pillRect.h,
-                    radius = 8f, fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.5f,
+                    radius = 8f, fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
                 )
+                // Row 1: ready cannon icon + "3/3".
                 IronQuayIcons.drawCannonTopDown(
-                    shapes, pillRect.centerX, pillRect.y + pillRect.h - 30f,
-                    theme.cannonBarrel, IronQuayUiPalette.INK, scale = 1.2f,
+                    shapes, pillRect.x + 30f, pillRect.y + 134f,
+                    if (readyCannons > 0) theme.brassWallBright else theme.textMuted,
+                    IronQuayUiPalette.INK, scale = 1.05f,
                 )
+                // Row 2: enemy ship badge + remaining ship count.
+                IronQuayIcons.drawShipBadge(
+                    shapes, pillRect.x + 30f, pillRect.y + 92f,
+                    IronQuayUiPalette.RIVAL_RED, theme.wallHighlight, IronQuayUiPalette.INK, scale = 1.12f,
+                )
+                // Subtle divider above active aim mode icon badge.
+                shapes.color = theme.hudBorderSubtle
+                shapes.rect(pillRect.x + 12f, pillRect.y + 66f, pillRect.w - 24f, 1.5f)
+                // Row 3: compact tap/reticle aim mode indicator.
+                subPillRect.set(pillRect.x + 12f, pillRect.y + 11f, pillRect.w - 24f, 44f)
+                IronQuayUiPrimitives.drawBorderedRect(
+                    shapes, subPillRect.x, subPillRect.y, subPillRect.w, subPillRect.h,
+                    radius = 8f,
+                    fill = theme.hudBgSolid,
+                    border = if (settings.reticleAiming) theme.brassWallBright else theme.hudAccent,
+                    borderWidth = 1.5f,
+                )
+                if (settings.reticleAiming) {
+                    IronQuayIcons.drawDragReticle(
+                        shapes,
+                        subPillRect.centerX,
+                        subPillRect.centerY,
+                        color = theme.textPrimary,
+                        cutoutColor = theme.hudBgSolid,
+                        arrowColor = theme.brassWallBright,
+                        scale = 1.02f,
+                    )
+                } else {
+                    IronQuayIcons.drawTapRipple(
+                        shapes,
+                        subPillRect.centerX,
+                        subPillRect.centerY,
+                        ringColor = theme.hudAccent,
+                        dotColor = theme.brassWallBright,
+                        cutoutColor = theme.hudBgSolid,
+                        pulse = pulse,
+                        scale = 1.05f,
+                    )
+                }
             }
 
             HarborPhase.SELECT_KEEP -> {
-                pillRect.set(dock.x + 8f, dock.y + dock.h - 164f, dock.w - 16f, 152f)
+                pillRect.set(dock.x + 8f, dock.y + dock.h - 154f, dock.w - 16f, 142f)
                 IronQuayUiPrimitives.drawBorderedRect(
                     shapes, pillRect.x, pillRect.y, pillRect.w, pillRect.h,
-                    radius = 8f, fill = theme.hudCardRow, border = theme.hudBorder, borderWidth = 1.5f,
+                    radius = 8f, fill = theme.hudCardRow, border = theme.hudBorder, borderWidth = 1.6f,
+                )
+                val targetCy = pillRect.y + 84f
+                IronQuayIcons.drawTargetRing(
+                    shapes,
+                    pillRect.centerX,
+                    targetCy,
+                    ringColor = theme.hudAccent,
+                    cutoutColor = theme.hudCardRow,
+                    pulse = pulse,
+                    scale = 1.15f,
                 )
                 IronQuayIcons.drawCastleKeep(
-                    shapes, pillRect.centerX, pillRect.y + pillRect.h - 38f,
-                    theme.keepOuterWall, theme.keepRoofClaimed, IronQuayUiPalette.INK, scale = 1.4f,
+                    shapes,
+                    pillRect.centerX,
+                    targetCy,
+                    theme.keepOuterWall,
+                    theme.keepRoofClaimed,
+                    IronQuayUiPalette.INK,
+                    scale = 1.55f,
                 )
             }
 
             else -> Unit
         }
 
+        val hasReadyBattleCannon = if (phase == HarborPhase.BATTLE) {
+            var ready = false
+            for (ci in state.cannons.indices) {
+                val c = state.cannons[ci]
+                if (c.alive && c.active && c.isReadyToFire()) {
+                    ready = true
+                    break
+                }
+            }
+            ready
+        } else {
+            false
+        }
+
         for (i in activeControlsScratch.indices) {
             val spec = activeControlsScratch[i]
             if (!isDockControlId(spec.id)) continue
-            drawDockButtonShape(shapes, theme, spec, pressedControlId == spec.id)
+            drawDockButtonShape(
+                shapes = shapes,
+                theme = theme,
+                spec = spec,
+                pressed = pressedControlId == spec.id,
+                skipCooldown = state.skipCooldown,
+                battleCannonReady = hasReadyBattleCannon,
+            )
         }
         shapes.end()
 
         batch.begin()
         when (phase) {
             HarborPhase.REPAIR -> {
-                val preview = vl.dockPreviewRect
-                val piece = state.activePiece
-                val isBrassPiece = piece?.material == WallMaterial.BRASS_2HP
-                val label = if (piece == null) "EMPTY" else PIECE_NAMES_UPPER[piece.kind.ordinal]
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, label,
-                    preview.centerX, preview.y + 13f,
-                    IronQuayTypography.BADGE * 0.85f * fontScaleFactor,
-                    if (isBrassPiece) theme.hudSecondaryAccent else theme.textSecondary,
-                )
-
+                val isBrassPiece = state.activePiece?.material == WallMaterial.BRASS_2HP
                 val showBrassStatus = isBrassPiece || state.earnedBrassWallCharges > 0
                 val showExpandHint = !showBrassStatus &&
                     state.enclosedKeepCount > 0 &&
@@ -760,61 +882,37 @@ class IronQuayHudAndModals {
                     state.aliveCannonCount() < Tuning.MAX_CANNONS
                 if (showBrassStatus) {
                     IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "BRASS 2HP",
-                        dock.centerX, dock.y + 46f,
-                        IronQuayTypography.BADGE * 0.86f * fontScaleFactor,
+                        batch, font, layout, "2HP",
+                        subPillRect.x + 78f, subPillRect.y + 37f,
+                        IronQuayTypography.BADGE * 0.88f * fontScaleFactor,
                         theme.hudSecondaryAccent,
                     )
                     sbAux.setLength(0)
-                    sbAux.append("READY x").append(state.earnedBrassWallCharges.coerceAtLeast(1))
+                    sbAux.append('x').append(state.earnedBrassWallCharges.coerceAtLeast(1))
                     IronQuayUiPrimitives.drawCenteredText(
                         batch, font, layout, sbAux,
-                        dock.centerX, dock.y + 24f,
-                        IronQuayTypography.BADGE * 0.80f * fontScaleFactor,
+                        subPillRect.x + 78f, subPillRect.y + 18f,
+                        IronQuayTypography.HUD_RESOURCE * 0.82f * fontScaleFactor,
                         theme.textPrimary,
                     )
                 } else if (showExpandHint) {
                     IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "EXPAND",
-                        dock.centerX, dock.y + 46f,
-                        IronQuayTypography.BADGE * 0.82f * fontScaleFactor,
+                        batch, font, layout, "+1",
+                        subPillRect.x + 79f, subPillRect.centerY,
+                        IronQuayTypography.HUD_RESOURCE * 0.96f * fontScaleFactor,
                         theme.hudAccent,
-                    )
-                    IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "FOR +1 GUN",
-                        dock.centerX, dock.y + 24f,
-                        IronQuayTypography.BADGE * 0.78f * fontScaleFactor,
-                        theme.textSecondary,
                     )
                 }
             }
 
             HarborPhase.ARM -> {
                 sbAux.setLength(0)
-                sbAux.append("GUNS x").append(state.pendingCannonsToPlace)
+                sbAux.append('x').append(state.pendingCannonsToPlace)
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, sbAux,
-                    dock.centerX, dock.y + dock.h - 76f,
-                    IronQuayTypography.CARD_TITLE * fontScaleFactor,
-                    theme.hudAccent,
-                )
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "TAP INSIDE",
-                    dock.centerX, dock.y + dock.h - 100f,
-                    IronQuayTypography.BADGE * 0.84f * fontScaleFactor,
-                    theme.textPrimary,
-                )
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "COURTYARD",
-                    dock.centerX, dock.y + dock.h - 118f,
-                    IronQuayTypography.BADGE * 0.84f * fontScaleFactor,
-                    theme.textSecondary,
-                )
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "MANUAL ARM",
-                    dock.centerX, dock.y + dock.h - 138f,
-                    IronQuayTypography.BADGE * 0.76f * fontScaleFactor,
-                    theme.hudBorder,
+                    pillRect.x + 80f, pillRect.y + 114f,
+                    IronQuayTypography.HUD_RESOURCE * 0.98f * fontScaleFactor,
+                    if (state.pendingCannonsToPlace > 0) theme.brassWallBright else theme.hudAccent,
                 )
             }
 
@@ -829,70 +927,30 @@ class IronQuayHudAndModals {
                     }
                 }
                 sbAux.setLength(0)
-                sbAux.append("READY ").append(readyCannons).append('/').append(activeCannons)
+                sbAux.append(readyCannons).append('/').append(activeCannons)
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, sbAux,
-                    dock.centerX, dock.y + dock.h - 72f,
-                    IronQuayTypography.BADGE * 0.94f * fontScaleFactor,
-                    IronQuayUiPalette.TEXT_PRIMARY,
+                    pillRect.x + 78f, pillRect.y + 134f,
+                    IronQuayTypography.HUD_RESOURCE * 0.92f * fontScaleFactor,
+                    theme.textPrimary,
                 )
 
                 sbAux.setLength(0)
-                sbAux.append("SHIPS ").append(state.aliveShipCount())
+                sbAux.append(state.aliveShipCount())
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, sbAux,
-                    dock.centerX, dock.y + dock.h - 94f,
-                    IronQuayTypography.BADGE * 0.90f * fontScaleFactor,
+                    pillRect.x + 78f, pillRect.y + 92f,
+                    IronQuayTypography.HUD_RESOURCE * 0.94f * fontScaleFactor,
                     IronQuayUiPalette.ACCENT_DANGER,
                 )
-
-                if (settings.reticleAiming) {
-                    IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "DRAG BAY",
-                        dock.centerX, dock.y + dock.h - 130f,
-                        IronQuayTypography.BADGE * 0.82f * fontScaleFactor,
-                        IronQuayUiPalette.TEXT_SECONDARY,
-                    )
-                    IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "TAP FIRE",
-                        dock.centerX, dock.y + dock.h - 148f,
-                        IronQuayTypography.BADGE * 0.82f * fontScaleFactor,
-                        IronQuayUiPalette.TEXT_SECONDARY,
-                    )
-                } else {
-                    IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "TAP BAY",
-                        dock.centerX, dock.y + dock.h - 130f,
-                        IronQuayTypography.BADGE * 0.84f * fontScaleFactor,
-                        theme.hudAccent,
-                    )
-                    IronQuayUiPrimitives.drawCenteredText(
-                        batch, font, layout, "HOLD TRACK",
-                        dock.centerX, dock.y + dock.h - 148f,
-                        IronQuayTypography.BADGE * 0.80f * fontScaleFactor,
-                        theme.textSecondary,
-                    )
-                }
             }
 
             HarborPhase.SELECT_KEEP -> {
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, "CLAIM",
-                    dock.centerX, dock.y + dock.h - 86f,
+                    pillRect.centerX, pillRect.y + 24f,
                     IronQuayTypography.ROW_LABEL * fontScaleFactor,
                     theme.hudAccent,
-                )
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "TAP A KEEP",
-                    dock.centerX, dock.y + dock.h - 110f,
-                    IronQuayTypography.BADGE * 0.88f * fontScaleFactor,
-                    IronQuayUiPalette.TEXT_PRIMARY,
-                )
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "ON SHORE",
-                    dock.centerX, dock.y + dock.h - 128f,
-                    IronQuayTypography.BADGE * 0.84f * fontScaleFactor,
-                    IronQuayUiPalette.TEXT_SECONDARY,
                 )
             }
 
@@ -903,23 +961,28 @@ class IronQuayHudAndModals {
             val spec = activeControlsScratch[i]
             if (!isDockControlId(spec.id)) continue
             val rect = spec.rect
+            if (spec.id == UiControlId.DOCK_SKIP && state.skipCooldown > 0f) {
+                sbAux.setLength(0)
+                sbAux.append(ceil(state.skipCooldown.toDouble()).toInt()).append('s')
+                IronQuayUiPrimitives.drawCenteredText(
+                    batch, font, layout, sbAux,
+                    rect.centerX, rect.centerY + 2f,
+                    IronQuayTypography.HUD_RESOURCE * 0.94f * fontScaleFactor,
+                    theme.textMuted,
+                )
+                continue
+            }
+            if (spec.tier == ControlTier.TIER1_ICON_ONLY || spec.label.isEmpty()) continue
             val textColor = when {
-                !spec.enabled -> disabledText
+                !spec.enabled -> theme.textMuted
                 spec.id == UiControlId.DOCK_PLACE -> theme.textOnPrimary
                 else -> theme.textPrimary
             }
-            val labelText: CharSequence = if (spec.id == UiControlId.DOCK_SKIP && state.skipCooldown > 0f) {
-                sbAux.setLength(0)
-                sbAux.append("WAIT ").append(ceil(state.skipCooldown.toDouble()).toInt()).append('S')
-                sbAux
-            } else {
-                spec.label
-            }
-            val labelY = if (rect.h >= 64f) rect.y + 17f else rect.y + 14f
+            val labelY = if (rect.h >= 96f) rect.y + 22f else rect.y + 18f
             IronQuayUiPrimitives.drawCenteredText(
-                batch, font, layout, labelText,
+                batch, font, layout, spec.label,
                 rect.centerX, labelY,
-                IronQuayTypography.BADGE * 0.90f * fontScaleFactor,
+                IronQuayTypography.BADGE * 0.94f * fontScaleFactor,
                 textColor,
             )
         }
@@ -931,6 +994,8 @@ class IronQuayHudAndModals {
         theme: HarborThemeGdxColors,
         spec: UiControlSpec,
         pressed: Boolean,
+        skipCooldown: Float,
+        battleCannonReady: Boolean,
     ) {
         val rect = spec.rect
         val fill: Color
@@ -957,7 +1022,7 @@ class IronQuayHudAndModals {
                 }
                 UiControlId.DOCK_FIRE -> {
                     fill = IronQuayUiPalette.ACTION_DANGER_BG
-                    border = theme.hudBorder
+                    border = if (battleCannonReady) theme.brassWallBright else theme.hudBorderSubtle
                 }
                 else -> {
                     fill = theme.hudCardRow
@@ -967,22 +1032,48 @@ class IronQuayHudAndModals {
         }
         IronQuayUiPrimitives.drawButton(shapes, rect, fill, border, radius = 10f, borderWidth = 2f)
 
-        val iconCy = rect.y + rect.h - (if (rect.h >= 72f) 28f else 21f)
-        val iconScale = if (rect.h >= 72f) 1.05f else 0.86f
         val iconTint = if (spec.enabled) theme.textPrimary else disabledText
 
         when (spec.id) {
             UiControlId.DOCK_PLACE -> IronQuayIcons.drawStampWall(
-                shapes, rect.centerX, iconCy,
+                shapes,
+                rect.centerX,
+                rect.y + rect.h - 27f,
                 if (spec.enabled) theme.textOnPrimary else disabledText,
                 if (spec.enabled) theme.brassWallBright else disabledBorder,
-                iconScale,
+                1.22f,
             )
-            UiControlId.DOCK_ROTATE -> IronQuayIcons.drawRotateCwArrow(shapes, rect.centerX, iconCy, iconTint, iconScale)
-            UiControlId.DOCK_SKIP -> IronQuayIcons.drawRetryArrow(shapes, rect.centerX, iconCy, iconTint, iconScale)
+            UiControlId.DOCK_ROTATE -> IronQuayIcons.drawRotateCwArrow(
+                shapes,
+                rect.centerX,
+                rect.centerY,
+                iconTint,
+                1.50f,
+            )
+            UiControlId.DOCK_SKIP -> {
+                if (skipCooldown > 0f) {
+                    val frac = (skipCooldown / Tuning.SKIP_COOLDOWN_SECONDS).coerceIn(0f, 1f)
+                    val barW = (rect.w - 16f) * frac
+                    IronQuayUiPrimitives.drawRoundedRectFilled(
+                        shapes,
+                        rect.x + 8f,
+                        rect.y + 7f,
+                        barW,
+                        4.5f,
+                        2.0f,
+                        theme.textMuted,
+                    )
+                } else {
+                    IronQuayIcons.drawSkipArrow(shapes, rect.centerX, rect.centerY, iconTint, 1.25f)
+                }
+            }
             UiControlId.DOCK_FIRE -> IronQuayIcons.drawCrosshair(
-                shapes, rect.centerX, rect.centerY + 12f,
-                theme.textPrimary, fill, 1.45f,
+                shapes,
+                rect.centerX,
+                rect.centerY + 14f,
+                theme.textPrimary,
+                fill,
+                1.62f,
             )
             else -> Unit
         }
@@ -997,14 +1088,15 @@ class IronQuayHudAndModals {
         val cells = PolyominoBag.cellsFor(piece)
         val pw = PolyominoBag.widthFor(piece)
         val ph = PolyominoBag.heightFor(piece)
-        val availW = box.w - 22f
-        val availH = box.h - 32f
-        val cellSize = minOf(availW / pw.coerceAtLeast(1), availH / ph.coerceAtLeast(1), 20f)
+        val availW = box.w - 18f
+        val availH = box.h - 18f
+        val cellSize = minOf(availW / pw.coerceAtLeast(1), availH / ph.coerceAtLeast(1), 24f)
         val totalW = pw * cellSize
         val totalH = ph * cellSize
         val startX = box.centerX - totalW * 0.5f
-        val startY = box.y + 24f + (availH - totalH) * 0.5f
-        val fill = if (piece.material == WallMaterial.BRASS_2HP) theme.brassWallHighlight else theme.wallBody
+        val startY = box.centerY - totalH * 0.5f
+        val isBrass = piece.material == WallMaterial.BRASS_2HP
+        val fill = if (isBrass) theme.brassWallHighlight else theme.wallBody
 
         for (i in cells.indices) {
             val c = cells[i]
@@ -1012,8 +1104,12 @@ class IronQuayHudAndModals {
             val cy = startY + c.row * cellSize
             IronQuayUiPrimitives.drawBorderedRect(
                 shapes, cx + 1f, cy + 1f, cellSize - 2f, cellSize - 2f,
-                radius = 2f, fill = fill, border = IronQuayUiPalette.INK, borderWidth = 1.2f,
+                radius = 2.4f, fill = fill, border = IronQuayUiPalette.INK, borderWidth = 1.4f,
             )
+            if (isBrass) {
+                shapes.color = theme.brassWallBright
+                shapes.rect(cx + 3f, cy + cellSize - 5.5f, cellSize - 6f, 3.0f)
+            }
         }
     }
 
@@ -1036,6 +1132,7 @@ class IronQuayHudAndModals {
         bridge: PlatformBridge,
         logoTexture: Texture?,
         reducedMotion: Boolean = false,
+        animSeconds: Float = state.elapsedMatchSeconds,
     ) {
         val card = vl.modalCardRectFor(modal)
         val borderColor = when (modal) {
@@ -1444,9 +1541,6 @@ class IronQuayHudAndModals {
     companion object {
         private val MAP_NAMES_UPPER: Array<String> = Array(HarborMapCatalog.MAP_COUNT) { idx ->
             HarborMapCatalog.mapAt(idx).displayName.uppercase()
-        }
-        private val PIECE_NAMES_UPPER: Array<String> = Array(PolyominoKind.entries.size) { idx ->
-            PolyominoKind.entries[idx].displayName.uppercase()
         }
     }
 }

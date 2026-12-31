@@ -281,7 +281,130 @@ class UiIconControlsTest {
                 }
             }
         }
-        assertTrue("Expected at least 11 Tier-1 controls checked, got $tier1Count", tier1Count >= 11)
+        assertTrue("Expected at least 13 Tier-1 controls checked, got $tier1Count", tier1Count >= 13)
+    }
+
+    @Test
+    fun contextualDockReplacesProseStacksAndVerifiesStatesAcrossAimAndHandedness() {
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+            dir = requireNotNull(dir.parentFile)
+        }
+        val hudFile = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay/ui/IronQuayHudAndModals.kt")
+        assertTrue("Expected IronQuayHudAndModals.kt to exist", hudFile.exists())
+        val src = hudFile.readText()
+        val dockFn = src.substringAfter("private fun renderContextualDock(").substringBefore("private fun drawDockButtonShape(")
+
+        val forbiddenProse = listOf(
+            "\"GUNS x\"",
+            "\"TAP INSIDE\"",
+            "\"COURTYARD\"",
+            "\"MANUAL ARM\"",
+            "\"READY \"",
+            "\"SHIPS \"",
+            "\"DRAG BAY\"",
+            "\"TAP FIRE\"",
+            "\"TAP BAY\"",
+            "\"HOLD TRACK\"",
+            "\"TAP A KEEP\"",
+            "\"ON SHORE\"",
+            "\"BRASS 2HP\"",
+            "\"READY x\"",
+            "\"EXPAND\"",
+            "\"FOR +1 GUN\"",
+            "\"WAIT \"",
+            "\"EMPTY\"",
+        )
+        for (phrase in forbiddenProse) {
+            assertFalse("renderContextualDock must not render legacy prose $phrase", dockFn.contains(phrase))
+        }
+        assertTrue("renderContextualDock must reuse drawShipBadge", dockFn.contains("drawShipBadge"))
+        assertTrue("renderContextualDock must draw courtyard tap schematic", dockFn.contains("drawCourtyardTapSchematic"))
+        assertTrue("renderContextualDock must draw target ring around keep", dockFn.contains("drawTargetRing"))
+
+        val layout = HarborViewportLayout()
+        val engine = IronQuayEngine()
+        engine.startMatch(mapIndex = 0)
+        engine.selectHomeKeep(1)
+        val controls = mutableListOf<UiControlSpec>()
+
+        for (vp in viewports) {
+            for (leftHanded in listOf(false, true)) {
+                for (reticleAiming in listOf(false, true)) {
+                    val settings = IronQuaySettings(leftHandedDock = leftHanded, reticleAiming = reticleAiming)
+                    layout.recompute(
+                        worldW = vp.worldW,
+                        worldH = vp.worldH,
+                        safeTop = vp.safeTop,
+                        safeBottom = vp.safeBottom,
+                        safeLeft = vp.safeLeft,
+                        safeRight = vp.safeRight,
+                        leftHandedDock = leftHanded,
+                    )
+
+                    // SELECT_KEEP and ARM must have zero dock action buttons (strict manual play).
+                    layout.collectActiveControls(HarborPhase.SELECT_KEEP, ActiveModal.NONE, settings, controls, engine.state)
+                    assertTrue("SELECT_KEEP must have no DOCK_ controls", controls.none { it.id.name.startsWith("DOCK_") })
+
+                    layout.collectActiveControls(HarborPhase.ARM, ActiveModal.NONE, settings, controls, engine.state)
+                    assertTrue("ARM must have no DOCK_ controls", controls.none { it.id.name.startsWith("DOCK_") })
+
+                    // BATTLE: DOCK_FIRE appears iff reticleAiming == true.
+                    layout.collectActiveControls(HarborPhase.BATTLE, ActiveModal.NONE, settings, controls, engine.state)
+                    val fireSpec = controls.find { it.id == UiControlId.DOCK_FIRE }
+                    if (reticleAiming) {
+                        assertTrue("Expected DOCK_FIRE when reticleAiming=true", fireSpec != null)
+                        assertEquals(ControlTier.TIER2_ICON_LABEL, fireSpec!!.tier)
+                        assertEquals("FIRE", fireSpec.label)
+                        assertTrue(fireSpec.contentDescription.isNotBlank())
+                        assertTrue(fireSpec.enabled)
+                    } else {
+                        assertTrue("Unexpected DOCK_FIRE when reticleAiming=false", fireSpec == null)
+                    }
+
+                    // REPAIR: ROTATE & SKIP are Tier-1 icon-only; PLACE is Tier-2 icon+label; enabled reflects state.
+                    engine.state.skipCooldown = 0f
+                    engine.state.ghostPlacement = null
+                    layout.collectActiveControls(HarborPhase.REPAIR, ActiveModal.NONE, settings, controls, engine.state)
+                    val placeDisabled = controls.first { it.id == UiControlId.DOCK_PLACE }
+                    val rotateSpec = controls.first { it.id == UiControlId.DOCK_ROTATE }
+                    val skipReady = controls.first { it.id == UiControlId.DOCK_SKIP }
+
+                    assertEquals(ControlTier.TIER2_ICON_LABEL, placeDisabled.tier)
+                    assertEquals("PLACE", placeDisabled.label)
+                    assertFalse("DOCK_PLACE must be disabled when ghostPlacement is null", placeDisabled.enabled)
+
+                    assertEquals(ControlTier.TIER1_ICON_ONLY, rotateSpec.tier)
+                    assertEquals("", rotateSpec.label)
+                    assertTrue("DOCK_ROTATE must be enabled", rotateSpec.enabled)
+
+                    assertEquals(ControlTier.TIER1_ICON_ONLY, skipReady.tier)
+                    assertEquals("", skipReady.label)
+                    assertTrue("DOCK_SKIP must be enabled when skipCooldown == 0", skipReady.enabled)
+
+                    engine.state.skipCooldown = 0.8f
+                    layout.collectActiveControls(HarborPhase.REPAIR, ActiveModal.NONE, settings, controls, engine.state)
+                    val skipCooling = controls.first { it.id == UiControlId.DOCK_SKIP }
+                    assertFalse("DOCK_SKIP must be disabled during skipCooldown > 0", skipCooling.enabled)
+                    engine.state.skipCooldown = 0f
+                }
+            }
+        }
+
+        // Dock card & cooldown contentDescription helpers.
+        assertEquals("Cannons to place: 3. Tap inside courtyard.", HarborViewportLayout.armCardContentDescription(3))
+        assertEquals(
+            "Ready cannons: 2 of 3. Ships remaining: 4. Tap bay to fire.",
+            HarborViewportLayout.battleCardContentDescription(2, 3, 4, reticleAiming = false),
+        )
+        assertEquals(
+            "Ready cannons: 1 of 3. Ships remaining: 2. Drag reticle and tap fire.",
+            HarborViewportLayout.battleCardContentDescription(1, 3, 2, reticleAiming = true),
+        )
+        assertEquals("Claim a Home Keep on shore", HarborViewportLayout.selectKeepCardContentDescription())
+        assertEquals("Skip Wall Piece", HarborViewportLayout.skipButtonContentDescription(0))
+        assertEquals("Skip Wall Piece (1 second cooldown)", HarborViewportLayout.skipButtonContentDescription(1))
+        assertEquals("Skip Wall Piece (2 seconds cooldown)", HarborViewportLayout.skipButtonContentDescription(2))
     }
 
     @Test
@@ -334,6 +457,9 @@ class UiIconControlsTest {
             "brassWallBright on hudSecondaryBg" to (theme.brassWallBrightHex to theme.hudSecondaryBgHex),
             "brassWallBright on hudCardRow" to (theme.brassWallBrightHex to theme.hudCardRowHex),
             "textPrimary on ACTION_DANGER_BG" to (theme.textPrimaryHex to IronQuayPaletteHex.ACTION_DANGER_BG),
+            "ACCENT_DANGER on hudCardRow" to (IronQuayPaletteHex.ACCENT_DANGER to theme.hudCardRowHex),
+            "textMuted on hudCardRow" to (theme.textMutedHex to theme.hudCardRowHex),
+            "textMuted on disabledFill (0x1C303B)" to (theme.textMutedHex to 0x1C303B),
         )
         for ((label, pair) in themePairs) {
             val ratio = WcagContrast.contrastRatio(pair.first, pair.second)

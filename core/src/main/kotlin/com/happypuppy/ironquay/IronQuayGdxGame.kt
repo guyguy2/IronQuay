@@ -122,6 +122,7 @@ class IronQuayGdxGame(
     private var safeLeftWorld = 0f
     private var safeRightWorld = 0f
     private var systemReducedMotion = false
+    private var uiAnimSeconds: Float = 0f
     private var notifiedFirstFrame = false
     private var lifecyclePaused = false
     private var preMuteSfx = true
@@ -415,6 +416,9 @@ class IronQuayGdxGame(
             engine.state.drainAudioCues(audioCueConsumer)
             val renderState = if (engine.state.phase == HarborPhase.TITLE) titlePreviewState else engine.state
             worldRenderer.update(dt, renderState, reducedMotion)
+            if (!reducedMotion) {
+                uiAnimSeconds = (uiAnimSeconds + dt) % 628.3185f
+            }
             val effectiveMusicPhase = if (activeModal != ActiveModal.NONE && engine.state.phase != HarborPhase.TITLE) {
                 HarborPhase.PAUSED
             } else {
@@ -489,6 +493,7 @@ class IronQuayGdxGame(
             bridge = bridge,
             logoTexture = logoTexture,
             reducedMotion = reducedMotion,
+            animSeconds = uiAnimSeconds,
         )
 
         // Re-enable GL_BLEND after SpriteBatch.end() before blended ShapeRenderer splash overlay.
