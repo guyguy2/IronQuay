@@ -34,6 +34,7 @@ object IronQuaySaveCodec {
             val s = data.settings
             append("sfx=").append(s.sfxEnabled).append('\n')
             append("music=").append(s.musicEnabled).append('\n')
+            append("voice=").append(s.voiceEnabled).append('\n')
             append("haptics=").append(s.hapticsEnabled).append('\n')
             append("reducedMotion=").append(s.reducedMotion).append('\n')
             append("tapPlaceWalls=").append(s.tapPlaceWalls).append('\n')
@@ -87,6 +88,7 @@ object IronQuaySaveCodec {
         var selectedMap = 0
         var sfx = true
         var music = true
+        var voice = true
         var haptics = true
         var reducedMotion = false
         var tapPlaceWalls = false
@@ -107,6 +109,7 @@ object IronQuaySaveCodec {
                 "selectedMap" -> selectedMap = value.toIntOrNull()?.coerceIn(0, maxMapIdx) ?: 0
                 "sfx" -> sfx = value.toBooleanStrictOrNull() ?: true
                 "music" -> music = value.toBooleanStrictOrNull() ?: true
+                "voice" -> voice = value.toBooleanStrictOrNull() ?: true
                 "haptics" -> haptics = value.toBooleanStrictOrNull() ?: true
                 "reducedMotion" -> reducedMotion = value.toBooleanStrictOrNull() ?: false
                 "tapPlaceWalls" -> tapPlaceWalls = value.toBooleanStrictOrNull() ?: false
@@ -124,6 +127,7 @@ object IronQuaySaveCodec {
             settings = IronQuaySettings(
                 sfxEnabled = sfx,
                 musicEnabled = music,
+                voiceEnabled = voice,
                 hapticsEnabled = haptics,
                 reducedMotion = reducedMotion,
                 tapPlaceWalls = tapPlaceWalls,

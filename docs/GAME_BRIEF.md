@@ -60,7 +60,7 @@ Mark provenance: locked owner decisions = unmarked | recommended defaults = *(pr
 - [x] 3 handcrafted coastal harbor maps (`Bay of Brass`, `Twin Headlands`, `Reef Crescent`) selectable directly from the focused single-game Title Screen
 - [x] Fair mobile touch ergonomics (`Trackpad Drag` vs `Tap-Place`, `Tap-Fire` vs `Drag-Reticle`, `Right` vs `Left` dock, 1-tap `ROTATE` / `PLACE` / `SKIP`, `ARM > BATTLE > REPAIR` top-bar step indicator) + 3-tier icon-first HUD (`UiIconControlsTest`, `>= 48u` targets across `960x540` & `1120x540`)
 - [x] Dedicated Iron Quay adaptive + monochrome launcher icons, `:ios` RoboVM `3.0.2` stub, R8/16 KB/edge-to-edge guards, and `Pixel_10` minified release verification
-- [ ] Original recorded/synthesized arcade voice callouts (`Ready`, `Fire`, `Ceasefire`, `Rebuild`, etc.) tracked in follow-up Kanban ticket `#402` (never copy original *Rampart* recordings)
+- [x] Original synthesized arcade announcer voice callouts (`Ready!`, `Place cannons!`, `Open fire!`, `Ceasefire!`, `Rebuild!`, `Harbor sealed!`, `Wave clear!`, `Breach!`, `Victory!`, `Overrun!`) generated with Apache-2.0 Kokoro-82M `am_michael` (`16-bit 22050 Hz mono PCM .wav`, `358 KiB` total) with priority queue, cooldowns, music ducking, Settings `VOICE` toggle, and master Mute support (`#402`)
 
 ## Keep
 Pinned feel & rule constants tied directly to `core/src/main/kotlin/com/happypuppy/ironquay/sim/Tuning.kt` and `HarborProjection.kt`:
@@ -79,7 +79,6 @@ Pinned feel & rule constants tied directly to `core/src/main/kotlin/com/happypup
 - Zero camera pan/zoom, zero simultaneous real-time wall-building during Battle, zero mid-Battle cannon lockout on wall breach, zero grimdark gore, zero emojis or em dashes.
 
 ## Out of scope
-- Original arcade voice callouts (`Ready`, `Fire`, `Ceasefire`, `Rebuild`) - tracked separately in `#402`
 - Online multiplayer, local 2-player versus, and global leaderboards
 - Play Store listing onboarding, privacy policy hosting, and keystore generation (separate pre-release onboarding ticket)
 

@@ -1,6 +1,7 @@
 package com.happypuppy.ironquay
 
 import com.happypuppy.ironquay.audio.IronQuayAudioController
+import com.happypuppy.ironquay.audio.VoiceCallout
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.File
@@ -55,6 +56,19 @@ class IronQuayAssetsTest {
         assertTrue("skirmish_loop.wav peak (${musicStats.peakAbs}) must leave mix headroom (<= 24000)", musicStats.peakAbs <= 24000)
         assertTrue("skirmish_loop.wav start sample must cross near zero for clickless looping", kotlin.math.abs(musicStats.firstSample) <= 32)
         assertTrue("skirmish_loop.wav end sample must cross near zero for clickless looping", kotlin.math.abs(musicStats.lastSample) <= 32)
+
+        var totalVoiceBytes = 0L
+        for (callout in VoiceCallout.entries) {
+            val file = File(assetsDir, callout.path)
+            assertTrue("Missing voice asset: ${file.path}", file.exists())
+            val stats = assertValidPcmWav(file, expectedChannels = 1, expectedRate = 22050, expectedBits = 16)
+            assertTrue("${file.name} peak (${stats.peakAbs}) must stay below clipping (< 32700)", stats.peakAbs < 32700)
+            assertTrue("${file.name} peak (${stats.peakAbs}) must be normalized (>= 20000)", stats.peakAbs >= 20000)
+            assertTrue("${file.name} must be non-trivial speech (> 12 KB)", file.length() > 12_000L)
+            assertTrue("${file.name} should stay lean (< 85 KB)", file.length() < 85_000L)
+            totalVoiceBytes += file.length()
+        }
+        assertTrue("Total voice assets ($totalVoiceBytes B) must stay lean (< 600 KB)", totalVoiceBytes < 600_000L)
     }
 
     @Test

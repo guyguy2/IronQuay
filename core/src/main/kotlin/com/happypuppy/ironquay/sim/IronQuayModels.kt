@@ -97,6 +97,8 @@ enum class PolyominoKind(val displayName: String, val isSmallGuardEligible: Bool
 }
 
 enum class SimAudioEvent {
+    MATCH_READY,
+    PHASE_ARM,
     CANNON_FIRE,
     MORTAR_FIRE,
     SHELL_IMPACT,
@@ -109,6 +111,9 @@ enum class SimAudioEvent {
     SALVO_HORN,
     WALL_SCRAP,
     WAVE_START,
+    WAVE_CLEAR,
+    CEASEFIRE,
+    PHASE_REPAIR,
     VICTORY,
     DEFEAT,
 }
@@ -144,6 +149,7 @@ data class GridCoord(val col: Int, val row: Int)
 data class IronQuaySettings(
     val sfxEnabled: Boolean = true,
     val musicEnabled: Boolean = true,
+    val voiceEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val reducedMotion: Boolean = false,
     val tapPlaceWalls: Boolean = false,

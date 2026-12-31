@@ -105,7 +105,7 @@ class IronQuayGdxGame(
     private val touchWorldScratch = Vector2()
     private val cannonPadsScratch: MutableList<GridCoord> = ArrayList(64)
     private val audioCueConsumer: (SimAudioCue) -> Unit = { cue ->
-        audioController.handleCue(cue.event, cue.side, cue.worldX)
+        audioController.handleCue(cue.event, cue.side, cue.worldX, engine.state.phase)
     }
 
     private var saveData: IronQuaySaveData = IronQuaySaveData()
@@ -125,6 +125,7 @@ class IronQuayGdxGame(
     private var lifecyclePaused = false
     private var preMuteSfx = true
     private var preMuteMusic = true
+    private var preMuteVoice = true
 
     @Volatile
     var shouldInterceptSystemBack: Boolean = false
@@ -163,6 +164,7 @@ class IronQuayGdxGame(
         saveData = repository.load()
         preMuteSfx = saveData.settings.sfxEnabled
         preMuteMusic = saveData.settings.musicEnabled
+        preMuteVoice = saveData.settings.voiceEnabled
 
         systemReducedMotion = bridge.systemReducedMotionProvider()
         audioController = IronQuayAudioController(bridge.hapticDriver).apply {
@@ -270,12 +272,14 @@ class IronQuayGdxGame(
             UiControlId.HUD_SETTINGS -> {
                 if (isInActiveGameplayPhase(engine.state.phase)) {
                     engine.pause()
+                    audioController.stopAllVoices()
                 }
                 pushOverlayModal(ActiveModal.SETTINGS)
             }
             UiControlId.HUD_HELP -> {
                 if (isInActiveGameplayPhase(engine.state.phase)) {
                     engine.pause()
+                    audioController.stopAllVoices()
                 }
                 pushOverlayModal(ActiveModal.HELP)
             }
@@ -294,6 +298,7 @@ class IronQuayGdxGame(
             UiControlId.SETTINGS_DOCK_SIDE -> updateSettings { it.copy(leftHandedDock = !it.leftHandedDock) }
             UiControlId.SETTINGS_SFX -> updateSettings { it.copy(sfxEnabled = !it.sfxEnabled) }
             UiControlId.SETTINGS_MUSIC -> updateSettings { it.copy(musicEnabled = !it.musicEnabled) }
+            UiControlId.SETTINGS_VOICE -> updateSettings { it.copy(voiceEnabled = !it.voiceEnabled) }
             UiControlId.SETTINGS_HAPTICS -> updateSettings { it.copy(hapticsEnabled = !it.hapticsEnabled) }
             UiControlId.SETTINGS_REDUCED_MOTION -> updateSettings { it.copy(reducedMotion = !it.reducedMotion) }
             UiControlId.SETTINGS_ABOUT -> pushOverlayModal(ActiveModal.ABOUT)
@@ -496,6 +501,7 @@ class IronQuayGdxGame(
     }
 
     private fun launchMatch(mapIndex: Int = saveData.selectedMapIndex) {
+        audioController.stopAllVoices()
         matchSeedCounter++
         val seed = SimRng.DEFAULT_SEED xor (matchSeedCounter * 0x9E3779B97F4A7C15UL.toLong()) xor mapIndex.toLong()
         engine.startMatch(mapIndex = mapIndex, seed = seed)
@@ -513,6 +519,7 @@ class IronQuayGdxGame(
         engine.state.ships.clear()
         engine.state.sappers.clear()
         engine.ballistics.clearAllShells(engine.state)
+        audioController.stopAllVoices()
         worldRenderer.clearVfx()
         inputController.resetPointers()
         activeModal = ActiveModal.NONE
@@ -531,6 +538,7 @@ class IronQuayGdxGame(
         if (isInActiveGameplayPhase(engine.state.phase)) {
             engine.pause()
         }
+        audioController.stopAllVoices()
         clearModalStack()
         activeModal = ActiveModal.PAUSE
         inputController.resetPointers()
@@ -565,15 +573,18 @@ class IronQuayGdxGame(
 
     private fun toggleMuteAll() {
         val current = saveData.settings
-        val muted = !current.sfxEnabled && !current.musicEnabled
+        val muted = !current.sfxEnabled && !current.musicEnabled && !current.voiceEnabled
         if (muted) {
-            val restoreSfx = if (!preMuteSfx && !preMuteMusic) true else preMuteSfx
-            val restoreMusic = if (!preMuteSfx && !preMuteMusic) true else preMuteMusic
-            updateSettings { it.copy(sfxEnabled = restoreSfx, musicEnabled = restoreMusic) }
+            val allWereOff = !preMuteSfx && !preMuteMusic && !preMuteVoice
+            val restoreSfx = if (allWereOff) true else preMuteSfx
+            val restoreMusic = if (allWereOff) true else preMuteMusic
+            val restoreVoice = if (allWereOff) true else preMuteVoice
+            updateSettings { it.copy(sfxEnabled = restoreSfx, musicEnabled = restoreMusic, voiceEnabled = restoreVoice) }
         } else {
             preMuteSfx = current.sfxEnabled
             preMuteMusic = current.musicEnabled
-            updateSettings { it.copy(sfxEnabled = false, musicEnabled = false) }
+            preMuteVoice = current.voiceEnabled
+            updateSettings { it.copy(sfxEnabled = false, musicEnabled = false, voiceEnabled = false) }
         }
     }
 

@@ -101,6 +101,7 @@ class IronQuayEngine(
         )
         enclosureSystem.updateWallMasks(state.grid)
         refreshEnclosures(computeBreachHints = false)
+        state.audioCues.add(SimAudioCue(SimAudioEvent.MATCH_READY, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.5f))
     }
 
     /**
@@ -324,6 +325,7 @@ class IronQuayEngine(
         state.phaseTimer = Tuning.ARM_SECONDS
         state.activePiece = null
         state.ghostPlacement = null
+        state.audioCues.add(SimAudioCue(SimAudioEvent.PHASE_ARM, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.5f))
     }
 
     private fun stepArmPhase(dt: Float) {
@@ -395,11 +397,11 @@ class IronQuayEngine(
         }
 
         if (state.phaseTimer <= 0f || (clearedEarly && waveClearSettleTimer >= Tuning.WAVE_CLEAR_SETTLE_SECONDS)) {
-            concludeBattlePhase()
+            concludeBattlePhase(clearedEarly = clearedEarly)
         }
     }
 
-    private fun concludeBattlePhase() {
+    private fun concludeBattlePhase(clearedEarly: Boolean) {
         ballistics.clearAllShells(state)
         state.ships.clear()
         state.sappers.clear()
@@ -425,6 +427,10 @@ class IronQuayEngine(
 
         state.activePiece = polyominoBag.drawNext()
         positionGhostOnBestInitialCell()
+
+        val battleEndEvent = if (clearedEarly) SimAudioEvent.WAVE_CLEAR else SimAudioEvent.CEASEFIRE
+        state.audioCues.add(SimAudioCue(battleEndEvent, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.5f))
+        state.audioCues.add(SimAudioCue(SimAudioEvent.PHASE_REPAIR, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.5f))
     }
 
     private fun stepRepairPhase(dt: Float) {

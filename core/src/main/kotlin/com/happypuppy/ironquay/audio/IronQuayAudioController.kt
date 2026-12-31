@@ -17,7 +17,8 @@ import com.happypuppy.ironquay.sim.Tuning
  * Cooldown-throttled cartoon-brass audio controller for Iron Quay.
  *
  * Uses peak-normalized 16-bit mono PCM `.wav` assets (`22050 Hz`), zero-allocation array lookups,
- * subtle pitch variation, stereo world-X panning, dynamic music ducking on heavy impacts, clean
+ * subtle pitch variation, stereo world-X panning, priority-scheduled non-overlapping original
+ * arcade announcer voice callouts, dynamic music ducking on heavy impacts and voices, clean
  * pause/resume lifecycle handling, and guaranteed `dispose()`.
  */
 class IronQuayAudioController(
@@ -52,11 +53,18 @@ class IronQuayAudioController(
         private set
     var musicEnabled: Boolean = true
         private set
+    var voiceEnabled: Boolean = true
+        private set
     var hapticsEnabled: Boolean = true
         private set
 
     private val sounds = arrayOfNulls<Sound>(SfxKey.entries.size)
     private val lastPlayTimeNs = LongArray(SfxKey.entries.size)
+    private val voices = arrayOfNulls<Sound>(VoiceCallout.entries.size)
+    private val voiceScheduler = VoiceAnnouncerScheduler(
+        onPlay = { callout -> playVoiceNow(callout) },
+        onStop = { callout -> voices[callout.ordinal]?.stop() },
+    )
     private var skirmishMusic: Music? = null
     private var musicDuckFactor: Float = 1.0f
     private var musicPausedForLifecycle: Boolean = false
@@ -67,6 +75,16 @@ class IronQuayAudioController(
             val file = Gdx.files.internal(key.path)
             if (file.exists()) {
                 sounds[key.ordinal] = Gdx.audio.newSound(file)
+            }
+        }
+        for (callout in VoiceCallout.entries) {
+            val file = Gdx.files.internal(callout.path)
+            if (file.exists()) {
+                voices[callout.ordinal] = Gdx.audio.newSound(file)
+                val parsedDuration = readWavDurationSec(file.readBytes())
+                if (parsedDuration != null) {
+                    voiceScheduler.setDurationSec(callout, parsedDuration)
+                }
             }
         }
         val musicFile = Gdx.files.internal(SKIRMISH_MUSIC_PATH)
@@ -81,8 +99,11 @@ class IronQuayAudioController(
     fun applySettings(settings: IronQuaySettings) {
         sfxEnabled = settings.sfxEnabled
         musicEnabled = settings.musicEnabled
+        voiceEnabled = settings.voiceEnabled
         hapticsEnabled = settings.hapticsEnabled
+        voiceScheduler.enabled = settings.voiceEnabled
         if (!sfxEnabled) stopAllSounds()
+        if (!voiceEnabled) stopAllVoices()
         if (!musicEnabled) stopMusic()
     }
 
@@ -93,12 +114,19 @@ class IronQuayAudioController(
 
     fun updateMusic(phase: HarborPhase, dt: Float) {
         if (disposed) return
+        if (!musicPausedForLifecycle && phase != HarborPhase.PAUSED && phase != HarborPhase.TITLE) {
+            voiceScheduler.update(dt)
+        }
         if (!musicEnabled || musicPausedForLifecycle) {
             pauseMusicIfPlaying()
             return
         }
 
-        if (musicDuckFactor < 1.0f) {
+        if (voiceScheduler.isVoicePlaying) {
+            if (musicDuckFactor > VOICE_DUCK_FACTOR) {
+                musicDuckFactor = VOICE_DUCK_FACTOR
+            }
+        } else if (musicDuckFactor < 1.0f) {
             musicDuckFactor = (musicDuckFactor + dt * DUCK_RECOVERY_PER_SEC).coerceAtMost(1.0f)
         }
 
@@ -122,12 +150,23 @@ class IronQuayAudioController(
         }
     }
 
-    fun handleCue(event: SimAudioEvent, side: Side, worldX: Float) {
+    fun handleCue(
+        event: SimAudioEvent,
+        side: Side,
+        worldX: Float,
+        phase: HarborPhase = HarborPhase.BATTLE,
+    ) {
         if (disposed) return
         val pan = worldXToPan(worldX)
         val isPlayer = side == Side.PLAYER
         val sideGain = if (isPlayer) 1.0f else ENEMY_SIDE_GAIN
         when (event) {
+            SimAudioEvent.MATCH_READY -> {
+                requestVoice(VoiceCallout.READY)
+            }
+            SimAudioEvent.PHASE_ARM -> {
+                requestVoice(VoiceCallout.PLACE_CANNONS)
+            }
             SimAudioEvent.CANNON_FIRE -> {
                 playSfx(SfxKey.CANNON_SNAP, volume = 0.88f * sideGain, pan = pan, pitchJitter = 0.05f)
                 if (isPlayer) triggerHaptic(HapticKind.CANNON_FIRE)
@@ -156,11 +195,15 @@ class IronQuayAudioController(
             SimAudioEvent.WALL_ENCLOSED -> {
                 playSfx(SfxKey.MODULE_READY, volume = 0.90f, pan = pan, pitchJitter = 0.02f)
                 triggerHaptic(HapticKind.WALL_ENCLOSED)
+                if (phase == HarborPhase.REPAIR) {
+                    requestVoice(VoiceCallout.HARBOR_SEALED)
+                }
             }
             SimAudioEvent.BREACH_ALARM -> {
                 playSfx(SfxKey.CORE_BREACH, volume = 0.96f, pan = pan, pitchJitter = 0.04f)
                 duckMusic(0.45f)
                 triggerHaptic(HapticKind.BREACH_ALARM)
+                requestVoice(VoiceCallout.BREACH)
             }
             SimAudioEvent.SALVO_HORN -> {
                 playSfx(SfxKey.SALVO_HORN, volume = 0.90f, pan = pan * 0.5f, pitchJitter = 0.02f)
@@ -171,18 +214,30 @@ class IronQuayAudioController(
                 triggerHaptic(HapticKind.UI_TAP)
             }
             SimAudioEvent.WAVE_START -> {
-                playSfx(SfxKey.OVERDRIVE_HORN, volume = 0.92f, pan = 0f, pitchJitter = 0f)
-                duckMusic(0.48f)
+                playSfx(SfxKey.OVERDRIVE_HORN, volume = 0.78f, pan = 0f, pitchJitter = 0f)
+                duckMusic(VOICE_DUCK_FACTOR)
+                requestVoice(VoiceCallout.OPEN_FIRE)
+            }
+            SimAudioEvent.WAVE_CLEAR -> {
+                requestVoice(VoiceCallout.WAVE_CLEAR)
+            }
+            SimAudioEvent.CEASEFIRE -> {
+                requestVoice(VoiceCallout.CEASEFIRE)
+            }
+            SimAudioEvent.PHASE_REPAIR -> {
+                requestVoice(VoiceCallout.REBUILD, allowQueueAfterActivePhase = true)
             }
             SimAudioEvent.VICTORY -> {
                 stopMusic()
                 playSfx(SfxKey.VICTORY_FANFARE, volume = 0.92f, pan = 0f, pitchJitter = 0f)
                 triggerHaptic(HapticKind.MATCH_OVER)
+                requestVoice(VoiceCallout.VICTORY)
             }
             SimAudioEvent.DEFEAT -> {
                 stopMusic()
                 playSfx(SfxKey.DEFEAT_THUD, volume = 0.88f, pan = 0f, pitchJitter = 0f)
                 triggerHaptic(HapticKind.MATCH_OVER)
+                requestVoice(VoiceCallout.OVERRUN)
             }
         }
     }
@@ -190,6 +245,7 @@ class IronQuayAudioController(
     fun onPause() {
         musicPausedForLifecycle = true
         stopAllSounds()
+        stopAllVoices()
         pauseMusicIfPlaying()
     }
 
@@ -200,6 +256,13 @@ class IronQuayAudioController(
     fun stopAllSounds() {
         for (i in sounds.indices) {
             sounds[i]?.stop()
+        }
+    }
+
+    fun stopAllVoices() {
+        voiceScheduler.stopAndClear()
+        for (i in voices.indices) {
+            voices[i]?.stop()
         }
     }
 
@@ -220,13 +283,30 @@ class IronQuayAudioController(
         if (disposed) return
         disposed = true
         stopAllSounds()
+        stopAllVoices()
         stopMusic()
         for (i in sounds.indices) {
             sounds[i]?.dispose()
             sounds[i] = null
         }
+        for (i in voices.indices) {
+            voices[i]?.dispose()
+            voices[i] = null
+        }
         skirmishMusic?.dispose()
         skirmishMusic = null
+    }
+
+    private fun requestVoice(callout: VoiceCallout, allowQueueAfterActivePhase: Boolean = false) {
+        if (!voiceEnabled || disposed) return
+        voiceScheduler.request(callout, allowQueueAfterActivePhase = allowQueueAfterActivePhase)
+    }
+
+    private fun playVoiceNow(callout: VoiceCallout) {
+        if (!voiceEnabled || disposed) return
+        val sound = voices[callout.ordinal] ?: return
+        duckMusic(VOICE_DUCK_FACTOR)
+        sound.play(VOICE_VOLUME, 1.0f, 0f)
     }
 
     private fun playSfx(key: SfxKey, volume: Float, pan: Float, pitchJitter: Float) {
@@ -262,8 +342,44 @@ class IronQuayAudioController(
         const val SKIRMISH_MUSIC_PATH = "music/skirmish_loop.wav"
         private const val BASE_MUSIC_VOLUME = 0.38f
         private const val MENU_MUSIC_VOLUME = 0.24f
+        private const val VOICE_VOLUME = 0.96f
+        private const val VOICE_DUCK_FACTOR = 0.34f
         private const val ENEMY_SIDE_GAIN = 0.82f
         private const val DUCK_RECOVERY_PER_SEC = 0.85f
         private const val DEFAULT_SFX_COOLDOWN_NS = 55_000_000L
+
+        internal fun readWavDurationSec(bytes: ByteArray): Float? {
+            if (bytes.size <= 44) return null
+            if (bytes[0] != 'R'.code.toByte() || bytes[1] != 'I'.code.toByte() ||
+                bytes[2] != 'F'.code.toByte() || bytes[3] != 'F'.code.toByte()
+            ) return null
+            var offset = 12
+            var byteRate = 0
+            var dataSize = 0
+            while (offset + 8 <= bytes.size) {
+                val id0 = bytes[offset].toInt().toChar()
+                val id1 = bytes[offset + 1].toInt().toChar()
+                val id2 = bytes[offset + 2].toInt().toChar()
+                val id3 = bytes[offset + 3].toInt().toChar()
+                val size = readIntLE(bytes, offset + 4)
+                if (size < 0) return null
+                val bodyStart = offset + 8
+                if (id0 == 'f' && id1 == 'm' && id2 == 't' && id3 == ' ' && bodyStart + 12 <= bytes.size) {
+                    byteRate = readIntLE(bytes, bodyStart + 8)
+                } else if (id0 == 'd' && id1 == 'a' && id2 == 't' && id3 == 'a') {
+                    dataSize = size
+                    break
+                }
+                offset = bodyStart + size + (size and 1)
+            }
+            if (byteRate <= 0 || dataSize <= 0) return null
+            return dataSize.toFloat() / byteRate.toFloat()
+        }
+
+        private fun readIntLE(bytes: ByteArray, offset: Int): Int =
+            (bytes[offset].toInt() and 0xFF) or
+                ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+                ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+                ((bytes[offset + 3].toInt() and 0xFF) shl 24)
     }
 }

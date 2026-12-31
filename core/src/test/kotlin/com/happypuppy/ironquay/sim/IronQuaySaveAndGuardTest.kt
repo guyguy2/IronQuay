@@ -23,6 +23,7 @@ class IronQuaySaveAndGuardTest {
             settings = IronQuaySettings(
                 sfxEnabled = false,
                 musicEnabled = true,
+                voiceEnabled = false,
                 hapticsEnabled = false,
                 reducedMotion = true,
                 tapPlaceWalls = true,
@@ -44,6 +45,26 @@ class IronQuaySaveAndGuardTest {
 
         assertEquals(IronQuaySaveData(), IronQuaySaveCodec.decode(""))
         assertEquals(IronQuaySaveData(), IronQuaySaveCodec.decode("BADMAGIC\nfoo=bar\n"))
+
+        // Legacy IRONQUAY1 payload without `voice=` must decode cleanly with voiceEnabled=true.
+        val legacyBody = buildString {
+            append("bestWave=2\n")
+            append("bestScore=750\n")
+            append("victories=0\n")
+            append("runsPlayed=1\n")
+            append("selectedMap=0\n")
+            append("sfx=true\n")
+            append("music=true\n")
+            append("haptics=true\n")
+            append("reducedMotion=false\n")
+            append("tapPlaceWalls=false\n")
+            append("reticleAiming=false\n")
+            append("leftHandedDock=false\n")
+        }
+        val legacyPayload = "${IronQuaySaveCodec.MAGIC_V1}\n${legacyBody}crc=${IronQuaySaveCodec.fnv1a32Hex(legacyBody)}\n"
+        val legacyDecoded = IronQuaySaveCodec.decode(legacyPayload)
+        assertEquals(750, legacyDecoded.bestScore)
+        assertTrue(legacyDecoded.settings.voiceEnabled)
     }
 
     @Test

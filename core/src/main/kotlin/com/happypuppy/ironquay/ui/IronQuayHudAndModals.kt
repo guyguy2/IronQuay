@@ -136,7 +136,7 @@ class IronQuayHudAndModals {
         bridge: PlatformBridge,
     ) {
         val settings = saveData.settings
-        val muted = !settings.sfxEnabled && !settings.musicEnabled
+        val muted = !settings.sfxEnabled && !settings.musicEnabled && !settings.voiceEnabled
         val theme = HarborThemeGdxPalette.active
 
         // Light scrim preserving crisp visibility of the live 45-degree cliff bastion diorama.
@@ -364,7 +364,7 @@ class IronQuayHudAndModals {
         settings: IronQuaySettings,
         pressedControlId: UiControlId?,
     ) {
-        val muted = !settings.sfxEnabled && !settings.musicEnabled
+        val muted = !settings.sfxEnabled && !settings.musicEnabled && !settings.voiceEnabled
         val theme = HarborThemeGdxPalette.active
         vl.computeTopBarHudPills()
 
@@ -1196,6 +1196,7 @@ class IronQuayHudAndModals {
         val isActiveSetting = when (spec.id) {
             UiControlId.SETTINGS_SFX -> settings.sfxEnabled
             UiControlId.SETTINGS_MUSIC -> settings.musicEnabled
+            UiControlId.SETTINGS_VOICE -> settings.voiceEnabled
             UiControlId.SETTINGS_HAPTICS -> settings.hapticsEnabled
             UiControlId.SETTINGS_REDUCED_MOTION -> settings.reducedMotion
             UiControlId.SETTINGS_WALL_MODE -> settings.tapPlaceWalls

@@ -70,6 +70,7 @@ enum class UiControlId {
     SETTINGS_DOCK_SIDE,
     SETTINGS_SFX,
     SETTINGS_MUSIC,
+    SETTINGS_VOICE,
     SETTINGS_HAPTICS,
     SETTINGS_REDUCED_MOTION,
     SETTINGS_ABOUT,
@@ -383,7 +384,7 @@ class HarborViewportLayout {
         }
 
         // In-game Top HUD Bar controls (Tier 1 icon-only).
-        val muted = !settings.sfxEnabled && !settings.musicEnabled
+        val muted = !settings.sfxEnabled && !settings.musicEnabled && !settings.voiceEnabled
         out.add(specFor(UiControlId.HUD_HELP, ControlTier.TIER1_ICON_ONLY, "How to Play", ""))
         out.add(specFor(UiControlId.HUD_SETTINGS, ControlTier.TIER1_ICON_ONLY, "Settings", ""))
         out.add(specFor(UiControlId.HUD_MUTE, ControlTier.TIER1_ICON_ONLY, if (muted) "Unmute Audio" else "Mute Audio", ""))
@@ -440,7 +441,7 @@ class HarborViewportLayout {
         settings: IronQuaySettings,
         out: MutableList<UiControlSpec>,
     ) {
-        val muted = !settings.sfxEnabled && !settings.musicEnabled
+        val muted = !settings.sfxEnabled && !settings.musicEnabled && !settings.voiceEnabled
         out.add(specFor(UiControlId.TITLE_MUTE, ControlTier.TIER1_ICON_ONLY, if (muted) "Unmute Audio" else "Mute Audio", ""))
         out.add(specFor(UiControlId.TITLE_SETTINGS, ControlTier.TIER1_ICON_ONLY, "Open Settings", ""))
         out.add(specFor(UiControlId.TITLE_HELP, ControlTier.TIER1_ICON_ONLY, "How to Play", ""))
@@ -477,6 +478,7 @@ class HarborViewportLayout {
                 out.add(specFor(UiControlId.SETTINGS_DOCK_SIDE, ControlTier.TIER3_TEXT_CTA, "Toggle Dock Handedness", if (settings.leftHandedDock) "DOCK: LEFT HAND" else "DOCK: RIGHT HAND"))
                 out.add(specFor(UiControlId.SETTINGS_SFX, ControlTier.TIER3_TEXT_CTA, "Toggle Sound Effects", if (settings.sfxEnabled) "SFX: ON" else "SFX: OFF"))
                 out.add(specFor(UiControlId.SETTINGS_MUSIC, ControlTier.TIER3_TEXT_CTA, "Toggle Music", if (settings.musicEnabled) "MUSIC: ON" else "MUSIC: OFF"))
+                out.add(specFor(UiControlId.SETTINGS_VOICE, ControlTier.TIER3_TEXT_CTA, "Toggle Announcer Voice", if (settings.voiceEnabled) "VOICE: ON" else "VOICE: OFF"))
                 out.add(specFor(UiControlId.SETTINGS_HAPTICS, ControlTier.TIER3_TEXT_CTA, "Toggle Haptic Feedback", if (settings.hapticsEnabled) "HAPTICS: ON" else "HAPTICS: OFF"))
                 out.add(specFor(UiControlId.SETTINGS_REDUCED_MOTION, ControlTier.TIER3_TEXT_CTA, "Toggle Reduced Motion", if (settings.reducedMotion) "REDUCED MOTION: ON" else "REDUCED MOTION: OFF"))
                 out.add(specFor(UiControlId.SETTINGS_ABOUT, ControlTier.TIER2_ICON_LABEL, "About Iron Quay", "ABOUT"))
@@ -640,6 +642,7 @@ class HarborViewportLayout {
         rectOf(UiControlId.SETTINGS_DOCK_SIDE).set(leftColX, row2Y, colW, rowH)
         rectOf(UiControlId.SETTINGS_HAPTICS).set(rightColX, row2Y, colW, rowH)
         rectOf(UiControlId.SETTINGS_REDUCED_MOTION).set(leftColX, row3Y, colW, rowH)
+        rectOf(UiControlId.SETTINGS_VOICE).set(rightColX, row3Y, colW, rowH)
         rectOf(UiControlId.SETTINGS_ABOUT).set(leftColX, footerY, colW, rowH)
         rectOf(UiControlId.SETTINGS_RESET_BEST).set(rightColX, footerY, colW, rowH)
 
