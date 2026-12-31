@@ -1,0 +1,103 @@
+package com.happypuppy.ironquay.sim
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HarborMapCatalogTest {
+
+    @Test
+    fun allThreeMapsHaveThreeStaggeredKeepsFittingThreeStarterCannonsWithZeroOverlap() {
+        assertEquals(3, HarborMapCatalog.MAP_COUNT)
+        val enclosure = HarborEnclosureSystem()
+
+        for (map in HarborMapCatalog.maps) {
+            assertEquals("Map ${map.id} must define 14 rows", Tuning.GRID_ROWS, map.landMaxColByRow.size)
+            assertEquals("Map ${map.id} must define 3 Keeps", 3, map.keeps.size)
+
+            for (keepSpec in map.keeps) {
+                assertTrue(
+                    "Map ${map.id} Keep ${keepSpec.name} south margin >= 2 rows",
+                    keepSpec.row >= Tuning.MIN_KEEP_VERTICAL_MARGIN_ROWS,
+                )
+                assertTrue(
+                    "Map ${map.id} Keep ${keepSpec.name} north margin >= 2 rows",
+                    keepSpec.row + Tuning.KEEP_SIZE_TILES <= Tuning.GRID_ROWS - Tuning.MIN_KEEP_VERTICAL_MARGIN_ROWS,
+                )
+
+                val intMinCol = keepSpec.starterRingCol + 1
+                val intMaxCol = keepSpec.starterRingCol + 4
+                val intMinRow = keepSpec.starterRingRow + 1
+                val intMaxRow = keepSpec.starterRingRow + 4
+                val validCornerCols = setOf(intMinCol, intMaxCol - 1)
+                val validCornerRows = setOf(intMinRow, intMaxRow - 1)
+                assertTrue(
+                    "Map ${map.id} Keep ${keepSpec.name} col must sit in corner quadrant",
+                    keepSpec.col in validCornerCols,
+                )
+                assertTrue(
+                    "Map ${map.id} Keep ${keepSpec.name} row must sit in corner quadrant",
+                    keepSpec.row in validCornerRows,
+                )
+
+                val grid = HarborGrid()
+                val keeps = mutableListOf<KeepEntity>()
+                HarborMapCatalog.applyMapToGrid(map, grid, keeps)
+
+                val c0 = keepSpec.starterRingCol
+                val r0 = keepSpec.starterRingRow
+                val c1 = c0 + Tuning.STARTER_RING_SIZE_TILES - 1
+                val r1 = r0 + Tuning.STARTER_RING_SIZE_TILES - 1
+                for (c in c0..c1) {
+                    assertTrue("Map ${map.id} ${keepSpec.name} south ring ($c,$r0) buildable", grid.cell(c, r0).isBuildableForWall())
+                    assertTrue("Map ${map.id} ${keepSpec.name} north ring ($c,$r1) buildable", grid.cell(c, r1).isBuildableForWall())
+                }
+                for (r in (r0 + 1) until r1) {
+                    assertTrue("Map ${map.id} ${keepSpec.name} west ring ($c0,$r) buildable", grid.cell(c0, r).isBuildableForWall())
+                    assertTrue("Map ${map.id} ${keepSpec.name} east ring ($c1,$r) buildable", grid.cell(c1, r).isBuildableForWall())
+                }
+
+                HarborMapCatalog.stampStarterWallRing(grid, keepSpec)
+                assertEquals(WallMaterial.TIMBER_1HP, grid.cell(c0, r0).wallMaterial)
+                assertEquals(Tuning.WALL_TIMBER_HP, grid.cell(c0, r0).wallHp)
+
+                enclosure.updateWallMasks(grid)
+                val summary = enclosure.evaluateEnclosures(grid, keeps, emptyList())
+                assertEquals("Exactly 1 Keep enclosed initially on ${map.id}/${keepSpec.name}", 1, summary.enclosedKeepCount)
+                assertEquals("4x4 interior = 16 tiles on ${map.id}/${keepSpec.name}", 16, summary.enclosedTileCount)
+                assertTrue(keeps[keepSpec.id].isEnclosed)
+                for (other in keeps) {
+                    if (other.id != keepSpec.id) {
+                        assertFalse("Non-chosen Keep ${other.name} must start unwalled", other.isEnclosed)
+                    }
+                }
+
+                assertEquals(Tuning.STARTER_CANNON_COUNT, keepSpec.starterCannonPads.size)
+                val occupied = mutableSetOf<GridCoord>()
+                for (dc in 0..1) {
+                    for (dr in 0..1) {
+                        occupied.add(GridCoord(keepSpec.col + dc, keepSpec.row + dr))
+                    }
+                }
+                for (pad in keepSpec.starterCannonPads) {
+                    for (dc in 0..1) {
+                        for (dr in 0..1) {
+                            val coord = GridCoord(pad.col + dc, pad.row + dr)
+                            val cell = grid.cell(coord.col, coord.row)
+                            assertTrue(
+                                "Cannon tile $coord on ${map.id}/${keepSpec.name} must be free & enclosed",
+                                cell.isFreeForCannon(),
+                            )
+                            assertTrue(
+                                "Cannon tile $coord must not overlap Keep or another cannon",
+                                occupied.add(coord),
+                            )
+                        }
+                    }
+                }
+                assertEquals("Keep (4) + 3 Cannons (12) must fill all 16 interior tiles", 16, occupied.size)
+            }
+        }
+    }
+}

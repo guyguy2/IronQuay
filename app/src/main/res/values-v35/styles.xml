@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 35+ enforces edge-to-edge with transparent system bars; omit deprecated statusBarColor / navigationBarColor. -->
+    <style name="Theme.IronQuay.Base" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/iron_quay_sky_bg</item>
+        <item name="android:colorBackground">@color/iron_quay_sky_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.IronQuay" parent="Theme.IronQuay.Base">
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>

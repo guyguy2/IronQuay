@@ -1,0 +1,463 @@
+package com.happypuppy.ironquay.ui
+
+import com.happypuppy.ironquay.sim.GridCoord
+import com.happypuppy.ironquay.sim.HarborPhase
+import com.happypuppy.ironquay.sim.IronQuayEngine
+import com.happypuppy.ironquay.sim.IronQuaySettings
+import com.happypuppy.ironquay.sim.Tuning
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UiIconControlsTest {
+
+    private data class ViewportCase(
+        val name: String,
+        val worldW: Float,
+        val worldH: Float,
+        val safeTop: Float,
+        val safeBottom: Float,
+        val safeLeft: Float,
+        val safeRight: Float,
+        val expectedBarY: Float,
+        val expectedDockGap: Float,
+    )
+
+    private val viewports = listOf(
+        ViewportCase(
+            name = "960x540_standard",
+            worldW = 960f,
+            worldH = 540f,
+            safeTop = 0f,
+            safeBottom = 0f,
+            safeLeft = 0f,
+            safeRight = 0f,
+            expectedBarY = 484f,
+            expectedDockGap = 12f,
+        ),
+        ViewportCase(
+            name = "1120x540_notched_wide",
+            worldW = 1120f,
+            worldH = 540f,
+            safeTop = 16f,
+            safeBottom = 18f,
+            safeLeft = 48f,
+            safeRight = 48f,
+            expectedBarY = 468f,
+            expectedDockGap = 16f,
+        ),
+    )
+
+    @Test
+    fun playfieldDockAndTopBarMeetSafeAreaClearanceAndMirroring() {
+        val layout = HarborViewportLayout()
+        for (vp in viewports) {
+            for (leftHanded in listOf(false, true)) {
+                layout.recompute(
+                    worldW = vp.worldW,
+                    worldH = vp.worldH,
+                    leftX = 0f,
+                    bottomY = 0f,
+                    safeTop = vp.safeTop,
+                    safeBottom = vp.safeBottom,
+                    safeLeft = vp.safeLeft,
+                    safeRight = vp.safeRight,
+                    leftHandedDock = leftHanded,
+                )
+
+                val tag = "${vp.name} leftHanded=$leftHanded"
+                assertEquals("gridY on $tag", 18f, layout.gridY, 0.01f)
+                assertEquals("playfield top on $tag", 466f, layout.gridY + Tuning.PLAYFIELD_HEIGHT, 0.01f)
+                assertEquals("barY on $tag", vp.expectedBarY, layout.barY, 0.01f)
+                assertEquals("dockGap on $tag", vp.expectedDockGap, layout.dockGap, 0.01f)
+                assertTrue("gridY >= safeBottom on $tag", layout.gridY >= vp.safeBottom)
+                assertTrue("barY >= gridY + PLAYFIELD_HEIGHT on $tag", layout.barY >= layout.gridY + Tuning.PLAYFIELD_HEIGHT)
+
+                assertTrue("playfield inside safeLeft on $tag", layout.playfieldRect.x >= layout.safeLeftX - 0.01f)
+                assertTrue("playfield inside safeRight on $tag", layout.playfieldRect.x + layout.playfieldRect.w <= layout.safeRightX + 0.01f)
+                assertTrue("dock inside safeLeft on $tag", layout.dockRect.x >= layout.safeLeftX - 0.01f)
+                assertTrue("dock inside safeRight on $tag", layout.dockRect.x + layout.dockRect.w <= layout.safeRightX + 0.01f)
+                assertFalse("playfield and dock must not overlap on $tag", layout.playfieldRect.overlaps(layout.dockRect))
+
+                if (!leftHanded) {
+                    assertEquals(
+                        "Right-handed dock X on $tag",
+                        layout.gridX + Tuning.PLAYFIELD_WIDTH + vp.expectedDockGap,
+                        layout.dockX,
+                        0.01f,
+                    )
+                } else {
+                    assertEquals(
+                        "Left-handed grid X on $tag",
+                        layout.dockX + Tuning.DOCK_WIDTH + vp.expectedDockGap,
+                        layout.gridX,
+                        0.01f,
+                    )
+                }
+
+                for (hudId in listOf(UiControlId.HUD_HELP, UiControlId.HUD_SETTINGS, UiControlId.HUD_MUTE, UiControlId.HUD_PAUSE)) {
+                    assertFalse(
+                        "topBarInfoRect overlaps $hudId on $tag",
+                        layout.topBarInfoRect.overlaps(layout.rectOf(hudId)),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allActiveControlsMeetTouchTargetGapAndSafeBoundsAcrossAllScreensAndModals() {
+        val layout = HarborViewportLayout()
+        val controls = mutableListOf<UiControlSpec>()
+
+        val scenarios = listOf(
+            HarborPhase.TITLE to ActiveModal.NONE,
+            HarborPhase.SELECT_KEEP to ActiveModal.NONE,
+            HarborPhase.ARM to ActiveModal.NONE,
+            HarborPhase.REPAIR to ActiveModal.NONE,
+            HarborPhase.BATTLE to ActiveModal.NONE,
+            HarborPhase.PAUSED to ActiveModal.PAUSE,
+            HarborPhase.PAUSED to ActiveModal.SETTINGS,
+            HarborPhase.PAUSED to ActiveModal.ABOUT,
+            HarborPhase.PAUSED to ActiveModal.HELP,
+            HarborPhase.OVERRUN to ActiveModal.OVERRUN,
+            HarborPhase.VICTORY to ActiveModal.VICTORY,
+            HarborPhase.PAUSED to ActiveModal.CONFIRM_QUIT,
+            HarborPhase.PAUSED to ActiveModal.CONFIRM_RESET,
+        )
+
+        for (vp in viewports) {
+            for (leftHanded in listOf(false, true)) {
+                for (reticleAiming in listOf(false, true)) {
+                    val settings = IronQuaySettings(
+                        leftHandedDock = leftHanded,
+                        reticleAiming = reticleAiming,
+                    )
+                    for ((phase, modal) in scenarios) {
+                        layout.recompute(
+                            worldW = vp.worldW,
+                            worldH = vp.worldH,
+                            safeTop = vp.safeTop,
+                            safeBottom = vp.safeBottom,
+                            safeLeft = vp.safeLeft,
+                            safeRight = vp.safeRight,
+                            leftHandedDock = leftHanded,
+                            modal = modal,
+                        )
+                        layout.collectActiveControls(phase, modal, settings, controls)
+
+                        val ctx = "${vp.name} lh=$leftHanded ret=$reticleAiming phase=$phase modal=$modal"
+                        assertTrue("Expected at least 1 control for $ctx", controls.isNotEmpty())
+
+                        for (c in controls) {
+                            assertTrue("${c.id} width ${c.rect.w} < 48 on $ctx", c.rect.w >= Tuning.MIN_TOUCH_TARGET - 0.01f)
+                            assertTrue("${c.id} height ${c.rect.h} < 48 on $ctx", c.rect.h >= Tuning.MIN_TOUCH_TARGET - 0.01f)
+                            if (c.id.name.startsWith("DOCK_")) {
+                                assertTrue("Dock button ${c.id} width ${c.rect.w} < 104 on $ctx", c.rect.w >= 104f - 0.01f)
+                                assertTrue(
+                                    "Dock button ${c.id} outside dockRect on $ctx",
+                                    c.rect.x >= layout.dockRect.x - 0.01f &&
+                                        c.rect.x + c.rect.w <= layout.dockRect.x + layout.dockRect.w + 0.01f &&
+                                        c.rect.y >= layout.dockRect.y - 0.01f &&
+                                        c.rect.y + c.rect.h <= layout.dockRect.y + layout.dockRect.h + 0.01f,
+                                )
+                            }
+                            assertTrue(
+                                "${c.id} outside safe X [${layout.safeLeftX}, ${layout.safeRightX}] on $ctx: ${c.rect}",
+                                c.rect.x >= layout.safeLeftX - 0.01f &&
+                                    c.rect.x + c.rect.w <= layout.safeRightX + 0.01f,
+                            )
+                            assertTrue(
+                                "${c.id} outside safe Y [${layout.safeBottomY}, ${layout.safeTopY}] on $ctx: ${c.rect}",
+                                c.rect.y >= layout.safeBottomY - 0.01f &&
+                                    c.rect.y + c.rect.h <= layout.safeTopY + 0.01f,
+                            )
+                            assertTrue("${c.id} must have non-empty contentDescription on $ctx", c.contentDescription.isNotBlank())
+                            if (c.tier == ControlTier.TIER1_ICON_ONLY) {
+                                assertEquals("TIER1_ICON_ONLY ${c.id} must have empty label", "", c.label)
+                            }
+                            if (modal != ActiveModal.NONE) {
+                                val card = layout.modalCardRectFor(modal)
+                                assertTrue(
+                                    "Modal control ${c.id} outside modalCardRect $card on $ctx: ${c.rect}",
+                                    c.rect.x >= card.x - 0.01f &&
+                                        c.rect.x + c.rect.w <= card.x + card.w + 0.01f &&
+                                        c.rect.y >= card.y - 0.01f &&
+                                        c.rect.y + c.rect.h <= card.y + card.h + 0.01f,
+                                )
+                            }
+                        }
+
+                        for (i in controls.indices) {
+                            for (j in i + 1 until controls.size) {
+                                val a = controls[i]
+                                val b = controls[j]
+                                assertFalse("Controls ${a.id} and ${b.id} overlap on $ctx", a.rect.overlaps(b.rect))
+                                val gap = edgeToEdgeGap(a.rect, b.rect)
+                                assertTrue("Controls ${a.id} and ${b.id} gap $gap < 8 on $ctx", gap >= Tuning.MIN_CONTROL_GAP - 0.01f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun titleControlsAndDismissibleModalsHaveSymmetricCloseClearance() {
+        val layout = HarborViewportLayout()
+        for (vp in viewports) {
+            for (modal in listOf(ActiveModal.SETTINGS, ActiveModal.ABOUT, ActiveModal.HELP)) {
+                layout.recompute(
+                    worldW = vp.worldW,
+                    worldH = vp.worldH,
+                    safeTop = vp.safeTop,
+                    safeBottom = vp.safeBottom,
+                    safeLeft = vp.safeLeft,
+                    safeRight = vp.safeRight,
+                    modal = modal,
+                )
+
+                val playRect = layout.rectOf(UiControlId.TITLE_PLAY)
+                assertTrue("PLAY CTA width >= 200 on ${vp.name}", playRect.w >= 200f)
+                assertTrue("PLAY CTA height >= 48 on ${vp.name}", playRect.h >= Tuning.MIN_TOUCH_TARGET)
+
+                val maps = listOf(
+                    layout.rectOf(UiControlId.TITLE_MAP_0),
+                    layout.rectOf(UiControlId.TITLE_MAP_1),
+                    layout.rectOf(UiControlId.TITLE_MAP_2),
+                )
+                for (i in 0 until maps.size - 1) {
+                    val gap = maps[i + 1].x - (maps[i].x + maps[i].w)
+                    assertTrue("Map pill gap $gap < 12 on ${vp.name}", gap >= 12f - 0.01f)
+                    assertFalse("Map pills overlap on ${vp.name}", maps[i].overlaps(maps[i + 1]))
+                }
+
+                val closeId = when (modal) {
+                    ActiveModal.SETTINGS -> UiControlId.SETTINGS_CLOSE
+                    ActiveModal.ABOUT -> UiControlId.ABOUT_CLOSE_X
+                    ActiveModal.HELP -> UiControlId.HELP_CLOSE_X
+                    else -> error("unexpected")
+                }
+                val closeRect = layout.rectOf(closeId)
+                assertEquals(48f, closeRect.w, 0.01f)
+                assertEquals(48f, closeRect.h, 0.01f)
+                assertFalse("Title clearance rect must not overlap $closeId", layout.modalTitleClearRect.overlaps(closeRect))
+                assertEquals(
+                    "Title clearance rect must stay centered in card for $modal",
+                    layout.modalCardRect.centerX,
+                    layout.modalTitleClearRect.centerX,
+                    0.01f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun tier1IconControlsNeverUseRawAsciiGlyphLabels() {
+        val forbiddenAscii = setOf("II", "?", "<-", "X", "x", "|>", ">", "<")
+        val layout = HarborViewportLayout()
+        val controls = mutableListOf<UiControlSpec>()
+        val settings = IronQuaySettings()
+
+        val checks = listOf(
+            HarborPhase.TITLE to ActiveModal.NONE,
+            HarborPhase.REPAIR to ActiveModal.NONE,
+            HarborPhase.PAUSED to ActiveModal.SETTINGS,
+            HarborPhase.PAUSED to ActiveModal.ABOUT,
+            HarborPhase.PAUSED to ActiveModal.HELP,
+        )
+        var tier1Count = 0
+        for ((phase, modal) in checks) {
+            layout.collectActiveControls(phase, modal, settings, controls)
+            for (c in controls) {
+                if (c.tier == ControlTier.TIER1_ICON_ONLY) {
+                    tier1Count++
+                    assertFalse("Forbidden ASCII label '${c.label}' on ${c.id}", c.label in forbiddenAscii)
+                    assertEquals("Expected blank label on TIER1 ${c.id}", "", c.label)
+                    assertTrue("Expected non-blank contentDescription on ${c.id}", c.contentDescription.isNotBlank())
+                }
+            }
+        }
+        assertTrue("Expected at least 11 Tier-1 controls checked, got $tier1Count", tier1Count >= 11)
+    }
+
+    @Test
+    fun wcagContrastPasses45To1ForAllUiTextAndMediterraneanThemePairs() {
+        val palettePairs = listOf(
+            "TEXT_PRIMARY on HUD_BG" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.HUD_BG),
+            "TEXT_SECONDARY on HUD_BG" to (IronQuayPaletteHex.TEXT_SECONDARY to IronQuayPaletteHex.HUD_BG),
+            "TEXT_MUTED on HUD_BG" to (IronQuayPaletteHex.TEXT_MUTED to IronQuayPaletteHex.HUD_BG),
+            "TEXT_PRIMARY on HUD_ELEVATED" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.HUD_ELEVATED),
+            "TEXT_PRIMARY on HUD_PRESSED" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.HUD_PRESSED),
+            "TEXT_PRIMARY on CARD_ROW" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.CARD_ROW),
+            "TEXT_SECONDARY on CARD_ROW" to (IronQuayPaletteHex.TEXT_SECONDARY to IronQuayPaletteHex.CARD_ROW),
+            "TEXT_MUTED on CARD_ROW" to (IronQuayPaletteHex.TEXT_MUTED to IronQuayPaletteHex.CARD_ROW),
+            "TEXT_ON_BRASS on ACTION_PRIMARY_BG" to (IronQuayPaletteHex.TEXT_ON_BRASS to IronQuayPaletteHex.ACTION_PRIMARY_BG),
+            "TEXT_PRIMARY on ACTION_SECONDARY_BG" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.ACTION_SECONDARY_BG),
+            "TEXT_PRIMARY on ACTION_DANGER_BG" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.ACTION_DANGER_BG),
+            "TEXT_PRIMARY on ACTION_SUCCESS_BG" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.ACTION_SUCCESS_BG),
+            "TEXT_ON_LIGHT on PILL_CREAM" to (IronQuayPaletteHex.TEXT_ON_LIGHT to IronQuayPaletteHex.PILL_CREAM),
+            "TEXT_ON_LIGHT on SKY_TOP" to (IronQuayPaletteHex.TEXT_ON_LIGHT to IronQuayPaletteHex.SKY_TOP),
+            "ACCENT_PRIMARY on HUD_BG" to (IronQuayPaletteHex.ACCENT_PRIMARY to IronQuayPaletteHex.HUD_BG),
+            "ACCENT_AMBER on HUD_BG" to (IronQuayPaletteHex.ACCENT_AMBER to IronQuayPaletteHex.HUD_BG),
+            "ACCENT_SUCCESS on HUD_BG" to (IronQuayPaletteHex.ACCENT_SUCCESS to IronQuayPaletteHex.HUD_BG),
+            "ACCENT_DANGER on HUD_BG" to (IronQuayPaletteHex.ACCENT_DANGER to IronQuayPaletteHex.HUD_BG),
+        )
+        for ((label, pair) in palettePairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG contrast for $label was ${"%.2f".format(ratio)}:1 (< 4.5:1)", ratio >= 4.5)
+        }
+
+        val theme = HarborVisualTheme.MEDITERRANEAN
+        val themePairs = listOf(
+            "textPrimary on hudBg" to (theme.textPrimaryHex to theme.hudBgHex),
+            "textSecondary on hudBg" to (theme.textSecondaryHex to theme.hudBgHex),
+            "textMuted on hudBg" to (theme.textMutedHex to theme.hudBgHex),
+            "textPrimary on hudElevated" to (theme.textPrimaryHex to theme.hudElevatedHex),
+            "textPrimary on hudCardRow" to (theme.textPrimaryHex to theme.hudCardRowHex),
+            "textSecondary on hudCardRow" to (theme.textSecondaryHex to theme.hudCardRowHex),
+            "textMuted on phaseStepInactiveBg" to (theme.textMutedHex to theme.phaseStepInactiveBgHex),
+            "textPrimary on phaseStepActiveBg" to (theme.textPrimaryHex to theme.phaseStepActiveBgHex),
+            "textPrimary on hudSecondaryBg" to (theme.textPrimaryHex to theme.hudSecondaryBgHex),
+            "textOnPrimary on actionPrimaryBg" to (theme.textOnPrimaryHex to theme.actionPrimaryBgHex),
+            "hudAccent on hudBg" to (theme.hudAccentHex to theme.hudBgHex),
+            "hudAccent on hudCardRow" to (theme.hudAccentHex to theme.hudCardRowHex),
+            "hudBorder on hudBg" to (theme.hudBorderHex to theme.hudBgHex),
+            "hudBorder on hudCardRow" to (theme.hudBorderHex to theme.hudCardRowHex),
+            "phaseStepActiveBorder on hudBg" to (theme.phaseStepActiveBorderHex to theme.hudBgHex),
+        )
+        for ((label, pair) in themePairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG contrast for Mediterranean $label was ${"%.2f".format(ratio)}:1 (< 4.5:1)", ratio >= 4.5)
+        }
+    }
+
+    @Test
+    fun topHudThreePhaseStripRespectsGapsAndSafeBoundsAcrossViewports() {
+        val layout = HarborViewportLayout()
+        for (vp in viewports) {
+            layout.recompute(
+                worldW = vp.worldW,
+                worldH = vp.worldH,
+                safeTop = vp.safeTop,
+                safeBottom = vp.safeBottom,
+                safeLeft = vp.safeLeft,
+                safeRight = vp.safeRight,
+            )
+            layout.computeTopBarHudPills()
+            val ctx = vp.name
+
+            val outerPills = listOf(
+                layout.hudWavePillRect,
+                layout.hudPhaseStripRect,
+                layout.hudTimerPillRect,
+                layout.hudCastlesPillRect,
+                layout.hudScorePillRect,
+            )
+            for (pill in outerPills) {
+                assertTrue("Pill width >= 56 on $ctx", pill.w >= 56f)
+                assertTrue("Pill height >= 36 on $ctx", pill.h >= 36f)
+                assertTrue(
+                    "Pill $pill outside topBarInfoRect ${layout.topBarInfoRect} on $ctx",
+                    pill.x >= layout.topBarInfoRect.x - 0.01f &&
+                        pill.x + pill.w <= layout.topBarInfoRect.x + layout.topBarInfoRect.w + 0.01f,
+                )
+                for (hudId in listOf(UiControlId.HUD_HELP, UiControlId.HUD_SETTINGS, UiControlId.HUD_MUTE, UiControlId.HUD_PAUSE)) {
+                    assertFalse("Pill $pill overlaps $hudId on $ctx", pill.overlaps(layout.rectOf(hudId)))
+                }
+            }
+            for (i in 0 until outerPills.size - 1) {
+                val gap = outerPills[i + 1].x - (outerPills[i].x + outerPills[i].w)
+                assertTrue("Outer HUD pill gap[$i] = $gap < 8 on $ctx", gap >= Tuning.MIN_CONTROL_GAP - 0.01f)
+            }
+
+            val steps = listOf(layout.hudPhaseStep0Rect, layout.hudPhaseStep1Rect, layout.hudPhaseStep2Rect)
+            for (step in steps) {
+                assertTrue(
+                    "Step $step outside strip ${layout.hudPhaseStripRect} on $ctx",
+                    step.x >= layout.hudPhaseStripRect.x - 0.01f &&
+                        step.x + step.w <= layout.hudPhaseStripRect.x + layout.hudPhaseStripRect.w + 0.01f &&
+                        step.y >= layout.hudPhaseStripRect.y - 0.01f &&
+                        step.y + step.h <= layout.hudPhaseStripRect.y + layout.hudPhaseStripRect.h + 0.01f,
+                )
+            }
+            for (i in steps.indices) {
+                for (j in i + 1 until steps.size) {
+                    assertFalse("Steps $i and $j overlap on $ctx", steps[i].overlaps(steps[j]))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pureKotlinUiAndInputFilesHaveZeroAndroidOrGdxImports() {
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+            dir = requireNotNull(dir.parentFile)
+        }
+        val basePkg = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay")
+        val targetFiles = listOf(
+            File(basePkg, "ui/HarborVisualTheme.kt"),
+            File(basePkg, "ui/IronQuayUiControls.kt"),
+            File(basePkg, "ui/IronQuayUiTokens.kt"),
+            File(basePkg, "ui/StartupSplashController.kt"),
+            File(basePkg, "input/IronQuayInputController.kt"),
+        )
+        val forbidden = listOf(
+            "import android.",
+            "import androidx.",
+            "import com.badlogic.gdx.",
+            "BuildConfig",
+        )
+
+        for (file in targetFiles) {
+            assertTrue("Expected pure-Kotlin file to exist: ${file.absolutePath}", file.exists())
+            file.readLines().forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                for (prefix in forbidden) {
+                    assertFalse(
+                        "Forbidden '$prefix' in ${file.name}:${idx + 1}: $trimmed",
+                        trimmed.startsWith(prefix) || (prefix == "BuildConfig" && trimmed.contains("BuildConfig")),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun hotPathControlCollectionAndCannonPadListingReusePooledObjects() {
+        val layout = HarborViewportLayout()
+        val settings = IronQuaySettings()
+        val engine = IronQuayEngine()
+        engine.startMatch(mapIndex = 0)
+        engine.selectHomeKeep(1)
+
+        val firstControls = ArrayList<UiControlSpec>(16)
+        val secondControls = ArrayList<UiControlSpec>(16)
+        layout.collectActiveControls(HarborPhase.REPAIR, ActiveModal.NONE, settings, firstControls, engine.state)
+        layout.collectActiveControls(HarborPhase.REPAIR, ActiveModal.NONE, settings, secondControls, engine.state)
+        assertEquals(firstControls.size, secondControls.size)
+        for (i in firstControls.indices) {
+            assertTrue("collectActiveControls must reuse pooled UiControlSpec instances", firstControls[i] === secondControls[i])
+        }
+
+        val firstPads = ArrayList<GridCoord>(32)
+        val secondPads = ArrayList<GridCoord>(32)
+        engine.listValidCannonPads(firstPads)
+        engine.listValidCannonPads(secondPads)
+        assertTrue("Expected valid cannon pads in starter courtyard", firstPads.isNotEmpty())
+        assertEquals(firstPads.size, secondPads.size)
+        for (i in firstPads.indices) {
+            assertTrue("listValidCannonPads must reuse pooled GridCoord instances", firstPads[i] === secondPads[i])
+        }
+    }
+
+    private fun edgeToEdgeGap(a: HitRect, b: HitRect): Float {
+        val dx = maxOf(0f, maxOf(a.x - (b.x + b.w), b.x - (a.x + a.w)))
+        val dy = maxOf(0f, maxOf(a.y - (b.y + b.h), b.y - (a.y + a.h)))
+        return maxOf(dx, dy)
+    }
+}

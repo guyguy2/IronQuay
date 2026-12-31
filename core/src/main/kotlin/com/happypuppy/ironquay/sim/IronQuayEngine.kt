@@ -1,0 +1,553 @@
+package com.happypuppy.ironquay.sim
+
+import kotlin.math.roundToInt
+
+/**
+ * Pure-Kotlin fixed-timestep (`60 Hz`, `dt <= 0.05f`, max `4` substeps) simulation engine for
+ * **Iron Quay**.
+ *
+ * Implements the strict timed 3-phase arcade loop (`5` escalating naval waves):
+ * `SELECT_KEEP -> ARM (12s manual cannon placement) -> BATTLE -> REPAIR (20s -> 14s) -> ARM ...`
+ *
+ * Locked gameplay invariants:
+ * - Zero auto-deploy cannons: player manually places all `3` starter cannons during the opening
+ *   `12s` [HarborPhase.ARM] phase and manually places earned bonus cannons each round. Unplaced
+ *   cannons when the `ARM` timer expires are forfeited.
+ * - `1-HP` breachable starter walls and repair pieces (`TIMBER_1HP`) so enemy ships genuinely
+ *   threaten enclosures.
+ * - Zero free `PATCH` charge and zero auto-solving Smart-Snap repositioning.
+ * - Strict cardinal airtight enclosure via 8-way outside BFS (diagonal wall corners leak).
+ * - Active cannons stay operational throughout [HarborPhase.BATTLE] (zero mid-Battle lockout).
+ * - `0` enclosed Keeps at the end of [HarborPhase.REPAIR] ends the run (`OVERRUN`).
+ *
+ * Zero `android.*` or `com.badlogic.gdx.*` imports.
+ */
+class IronQuayEngine(
+    seed: Long = SimRng.DEFAULT_SEED,
+) {
+    val state: HarborState = HarborState()
+    val enclosureSystem: HarborEnclosureSystem = HarborEnclosureSystem()
+    val rng: SimRng = SimRng(seed)
+    val polyominoBag: PolyominoBag = PolyominoBag(rng)
+    val ballistics: HarborBallistics = HarborBallistics()
+    val fleetSystem: NavalFleetSystem = NavalFleetSystem(rng)
+
+    private var accumulator: Float = 0f
+    private var nextCannonId: Int = 1
+    private var waveClearSettleTimer: Float = 0f
+
+    // Pre-allocated GridCoord lookup pool so listValidCannonPads() is 100% allocation-free.
+    private val gridCoordsPool = Array(Tuning.GRID_CELL_COUNT) { idx ->
+        GridCoord(col = idx % Tuning.GRID_COLS, row = idx / Tuning.GRID_COLS)
+    }
+
+    /**
+     * Starts a fresh 5-wave match on map [mapIndex] with deterministic [seed].
+     * Leaves the engine in [HarborPhase.SELECT_KEEP] waiting for [selectHomeKeep].
+     */
+    fun startMatch(
+        mapIndex: Int = 0,
+        seed: Long = SimRng.DEFAULT_SEED,
+    ) {
+        val mapSpec = HarborMapCatalog.mapAt(mapIndex)
+        rng.reset(seed)
+        polyominoBag.reset()
+        ballistics.reset()
+        fleetSystem.reset()
+        ballistics.clearAllShells(state)
+
+        accumulator = 0f
+        nextCannonId = 1
+        waveClearSettleTimer = 0f
+
+        state.mapIndex = mapSpec.index
+        state.mapId = mapSpec.id
+        state.mapName = mapSpec.displayName
+        state.phase = HarborPhase.SELECT_KEEP
+        state.phaseBeforePause = HarborPhase.SELECT_KEEP
+        state.wave = 1
+        state.totalWaves = Tuning.TOTAL_WAVES
+        state.phaseTimer = 0f
+        state.phaseDuration = 0f
+        state.elapsedMatchSeconds = 0f
+        state.score = 0
+
+        state.selectedHomeKeepId = -1
+        state.enclosedKeepCount = 0
+        state.enclosedTileCount = 0
+        state.pendingCannonsToPlace = 0
+        state.skipCooldown = 0f
+        state.activePiece = null
+        state.ghostPlacement = null
+        state.hitstopTimer = 0f
+        state.screenShake = 0f
+        state.courtyardSealFlashTimer = 0f
+        state.shipsSunkTotal = 0
+        state.sappersKilledTotal = 0
+        state.powderChainsTriggered = 0
+        state.wallsPlacedTotal = 0
+
+        state.cannons.clear()
+        state.ships.clear()
+        state.sappers.clear()
+        state.breachHints.clear()
+        state.audioCues.clear()
+        state.vfxEvents.clear()
+
+        HarborMapCatalog.applyMapToGrid(
+            spec = mapSpec,
+            grid = state.grid,
+            keepsOut = state.keeps,
+        )
+        enclosureSystem.updateWallMasks(state.grid)
+        refreshEnclosures(computeBreachHints = false)
+    }
+
+    /**
+     * Chooses one of the 3 staggered Keeps as Home Keep, stamps its `6x6` `1-HP` starter wall ring,
+     * and enters the `12s` [HarborPhase.ARM] phase with `3` starter cannons to place manually.
+     * Never auto-deploys cannons.
+     */
+    fun selectHomeKeep(keepId: Int): Boolean {
+        if (state.phase != HarborPhase.SELECT_KEEP) return false
+        val keep = state.keeps.firstOrNull { it.id == keepId } ?: return false
+
+        keep.isHomeKeep = true
+        state.selectedHomeKeepId = keep.id
+
+        HarborMapCatalog.stampStarterWallRing(state.grid, keep.spec, WallMaterial.TIMBER_1HP)
+        enclosureSystem.updateWallMasks(state.grid)
+        refreshEnclosures(computeBreachHints = false)
+        state.audioCues.add(SimAudioCue(SimAudioEvent.WALL_ENCLOSED, Side.PLAYER, keep.centerX))
+        state.vfxEvents.add(
+            VfxEvent(VfxKind.COURTYARD_SEALED, keep.centerX, keep.centerY, 96f, Tuning.COURTYARD_SEAL_FLASH_HEX),
+        )
+        state.courtyardSealFlashTimer = 0.55f
+
+        state.pendingCannonsToPlace = Tuning.STARTER_CANNON_COUNT
+        enterArmPhase()
+        return true
+    }
+
+    fun pause() {
+        val p = state.phase
+        if (p == HarborPhase.TITLE || p == HarborPhase.PAUSED || p == HarborPhase.VICTORY || p == HarborPhase.OVERRUN) {
+            return
+        }
+        state.phaseBeforePause = p
+        state.phase = HarborPhase.PAUSED
+    }
+
+    fun resume() {
+        if (state.phase == HarborPhase.PAUSED) {
+            state.phase = state.phaseBeforePause
+        }
+    }
+
+    /**
+     * Variable-dt frame entry point using fixed `60 Hz` substeps (`dt <= 0.05f`, max `4` substeps).
+     */
+    fun step(rawDt: Float) {
+        if (rawDt <= 0f || !rawDt.isFinite()) return
+        val clamped = rawDt.coerceAtMost(Tuning.MAX_DT)
+        accumulator += clamped
+        var substeps = 0
+        while (accumulator >= Tuning.FIXED_TIMESTEP && substeps < Tuning.MAX_SUBSTEPS) {
+            fixedStep(Tuning.FIXED_TIMESTEP)
+            accumulator -= Tuning.FIXED_TIMESTEP
+            substeps++
+        }
+        if (substeps == Tuning.MAX_SUBSTEPS && accumulator > Tuning.FIXED_TIMESTEP) {
+            accumulator = 0f
+        }
+    }
+
+    /**
+     * Executes a single deterministic simulation tick of length [dt] (default `1/60s`).
+     */
+    fun fixedStep(dt: Float = Tuning.FIXED_TIMESTEP) {
+        if (state.screenShake > 0f) {
+            state.screenShake = (state.screenShake - Tuning.SCREEN_SHAKE_DECAY * dt).coerceAtLeast(0f)
+        }
+        if (state.courtyardSealFlashTimer > 0f) {
+            state.courtyardSealFlashTimer = (state.courtyardSealFlashTimer - dt).coerceAtLeast(0f)
+        }
+
+        when (state.phase) {
+            HarborPhase.TITLE,
+            HarborPhase.SELECT_KEEP,
+            HarborPhase.PAUSED,
+            HarborPhase.VICTORY,
+            HarborPhase.OVERRUN,
+            -> return
+
+            HarborPhase.ARM -> stepArmPhase(dt)
+            HarborPhase.BATTLE -> stepBattlePhase(dt)
+            HarborPhase.REPAIR -> stepRepairPhase(dt)
+        }
+    }
+
+    // --- Battle controls ---
+
+    fun fireAt(playfieldX: Float, playfieldY: Float): Boolean {
+        if (state.phase != HarborPhase.BATTLE) return false
+        return ballistics.firePlayerCannon(state, playfieldX, playfieldY)
+    }
+
+    // --- Repair controls ---
+
+    fun moveGhostToCell(col: Int, row: Int) {
+        val clampedCol = col.coerceIn(0, state.grid.cols - 1)
+        val clampedRow = row.coerceIn(0, state.grid.rows - 1)
+        state.ghostCursorCol = clampedCol.toFloat()
+        state.ghostCursorRow = clampedRow.toFloat()
+        updateGhostPlacement(clampedCol, clampedRow)
+    }
+
+    fun moveGhostToFractional(colF: Float, rowF: Float) {
+        val clampedColF = colF.coerceIn(0f, (state.grid.cols - 1).toFloat())
+        val clampedRowF = rowF.coerceIn(0f, (state.grid.rows - 1).toFloat())
+        state.ghostCursorCol = clampedColF
+        state.ghostCursorRow = clampedRowF
+        updateGhostPlacement(
+            rawCol = clampedColF.roundToInt().coerceIn(0, state.grid.cols - 1),
+            rawRow = clampedRowF.roundToInt().coerceIn(0, state.grid.rows - 1),
+        )
+    }
+
+    fun rotateGhostCw(): Boolean {
+        if (state.phase != HarborPhase.REPAIR) return false
+        val piece = state.activePiece ?: return false
+        state.activePiece = piece.rotatedCw()
+        updateGhostPlacement(
+            rawCol = state.ghostCursorCol.roundToInt().coerceIn(0, state.grid.cols - 1),
+            rawRow = state.ghostCursorRow.roundToInt().coerceIn(0, state.grid.rows - 1),
+        )
+        return true
+    }
+
+    fun placeCurrentPiece(): Boolean {
+        if (state.phase != HarborPhase.REPAIR) return false
+        val ghost = state.ghostPlacement ?: return false
+        if (!ghost.isValid) return false
+
+        val piece = ghost.piece
+        val offsets = PolyominoBag.cellsFor(piece)
+        for (i in offsets.indices) {
+            val c = ghost.anchorCol + offsets[i].col
+            val r = ghost.anchorRow + offsets[i].row
+            state.grid.cell(c, r).placeWall(piece.material)
+        }
+        state.wallsPlacedTotal += offsets.size
+
+        val anchorWorldX = state.grid.colToCenterX(ghost.anchorCol.coerceIn(0, state.grid.cols - 1))
+        state.audioCues.add(SimAudioCue(SimAudioEvent.WALL_PLACE, Side.PLAYER, anchorWorldX))
+
+        state.activePiece = polyominoBag.drawNext()
+
+        enclosureSystem.updateWallMasks(state.grid)
+        refreshEnclosures(computeBreachHints = true)
+        checkNewlyEnclosedKeeps()
+
+        val nextCol = state.ghostCursorCol.roundToInt().coerceIn(0, state.grid.cols - 1)
+        val nextRow = state.ghostCursorRow.roundToInt().coerceIn(0, state.grid.rows - 1)
+        updateGhostPlacement(nextCol, nextRow)
+        return true
+    }
+
+    /**
+     * `SKIP` action (`1.0s` cooldown): discards the active bag piece and draws the next one.
+     */
+    fun skipCurrentPiece(): Boolean {
+        if (state.phase != HarborPhase.REPAIR) return false
+        if (state.skipCooldown > 0f) return false
+
+        state.activePiece = polyominoBag.drawNext()
+        state.skipCooldown = Tuning.SKIP_COOLDOWN_SECONDS
+        state.audioCues.add(SimAudioCue(SimAudioEvent.WALL_SCRAP, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.35f))
+        updateGhostPlacement(
+            rawCol = state.ghostCursorCol.roundToInt().coerceIn(0, state.grid.cols - 1),
+            rawRow = state.ghostCursorRow.roundToInt().coerceIn(0, state.grid.rows - 1),
+        )
+        return true
+    }
+
+    /**
+     * Manually places a `2x2` Brass Cannon with bottom-left at `(col, row)` inside an enclosed
+     * Live Castle during [HarborPhase.ARM]. Transitions to [HarborPhase.BATTLE] once all pending
+     * cannons have been placed.
+     */
+    fun placeCannonAt(col: Int, row: Int): Boolean {
+        if (state.phase != HarborPhase.ARM || state.pendingCannonsToPlace <= 0) return false
+        if (state.aliveCannonCount() >= Tuning.MAX_CANNONS) return false
+        if (!canPlaceCannonAt(col, row)) return false
+
+        val cannon = stampCannonEntity(col, row)
+        state.pendingCannonsToPlace--
+        state.audioCues.add(SimAudioCue(SimAudioEvent.WALL_PLACE, Side.PLAYER, cannon.centerX))
+
+        if (state.pendingCannonsToPlace <= 0) {
+            enterBattlePhase()
+        }
+        return true
+    }
+
+    fun canPlaceCannonAt(col: Int, row: Int): Boolean {
+        val grid = state.grid
+        for (dc in 0 until Tuning.CANNON_SIZE_TILES) {
+            for (dr in 0 until Tuning.CANNON_SIZE_TILES) {
+                val cell = grid.cellOrNull(col + dc, row + dr) ?: return false
+                if (!cell.isFreeForCannon()) return false
+            }
+        }
+        return true
+    }
+
+    fun listValidCannonPads(out: MutableList<GridCoord>) {
+        out.clear()
+        val maxCol = state.grid.cols - Tuning.CANNON_SIZE_TILES
+        val maxRow = state.grid.rows - Tuning.CANNON_SIZE_TILES
+        for (r in 0..maxRow) {
+            for (c in 0..maxCol) {
+                if (canPlaceCannonAt(c, r)) {
+                    out.add(gridCoordsPool[state.grid.index(c, r)])
+                }
+            }
+        }
+    }
+
+    // --- Internal phase state machine ---
+
+    private fun enterArmPhase() {
+        state.phase = HarborPhase.ARM
+        state.phaseDuration = Tuning.ARM_SECONDS
+        state.phaseTimer = Tuning.ARM_SECONDS
+        state.activePiece = null
+        state.ghostPlacement = null
+    }
+
+    private fun stepArmPhase(dt: Float) {
+        state.elapsedMatchSeconds += dt
+        state.phaseTimer -= dt
+        if (state.phaseTimer <= 0f) {
+            state.phaseTimer = 0f
+            // Strict classic rules: zero auto-deploy; any unplaced cannons are forfeited.
+            state.pendingCannonsToPlace = 0
+            enterBattlePhase()
+        }
+    }
+
+    private fun enterBattlePhase() {
+        if (state.wave > 1) {
+            for (i in state.grid.cells.indices) {
+                val cell = state.grid.cells[i]
+                if (cell.craterWavesRemaining > 0) {
+                    cell.craterWavesRemaining--
+                }
+            }
+        }
+
+        enclosureSystem.updateWallMasks(state.grid)
+        refreshEnclosures(computeBreachHints = false)
+
+        for (i in state.cannons.indices) {
+            val cannon = state.cannons[i]
+            cannon.active = cannon.alive && cannon.componentId >= 0
+            cannon.reloadRemaining = 0f
+            cannon.activeShellCount = 0
+        }
+
+        state.phase = HarborPhase.BATTLE
+        state.phaseDuration = Tuning.battleDuration(state.wave)
+        state.phaseTimer = state.phaseDuration
+        state.activePiece = null
+        state.ghostPlacement = null
+        waveClearSettleTimer = 0f
+
+        ballistics.clearAllShells(state)
+        fleetSystem.beginWave(state)
+        state.audioCues.add(SimAudioCue(SimAudioEvent.WAVE_START, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.5f))
+    }
+
+    private fun stepBattlePhase(dt: Float) {
+        state.elapsedMatchSeconds += dt
+
+        if (state.hitstopTimer > 0f) {
+            state.hitstopTimer = (state.hitstopTimer - dt).coerceAtLeast(0f)
+            return
+        }
+
+        for (i in state.cannons.indices) {
+            val c = state.cannons[i]
+            if (c.alive && c.reloadRemaining > 0f) {
+                c.reloadRemaining = (c.reloadRemaining - dt).coerceAtLeast(0f)
+            }
+        }
+
+        ballistics.step(state, enclosureSystem, dt)
+        fleetSystem.step(state, ballistics, enclosureSystem, dt)
+
+        state.phaseTimer = (state.phaseTimer - dt).coerceAtLeast(0f)
+
+        val clearedEarly = fleetSystem.isWaveCleared(state, ballistics)
+        if (clearedEarly) {
+            waveClearSettleTimer += dt
+        }
+
+        if (state.phaseTimer <= 0f || (clearedEarly && waveClearSettleTimer >= Tuning.WAVE_CLEAR_SETTLE_SECONDS)) {
+            concludeBattlePhase()
+        }
+    }
+
+    private fun concludeBattlePhase() {
+        ballistics.clearAllShells(state)
+        state.ships.clear()
+        state.sappers.clear()
+        state.score += Tuning.SCORE_WAVE_CLEAR_BONUS
+
+        if (state.wave >= state.totalWaves) {
+            enclosureSystem.updateWallMasks(state.grid)
+            refreshEnclosures(computeBreachHints = false)
+            awardCourtyardScore()
+            state.phase = HarborPhase.VICTORY
+            state.audioCues.add(SimAudioCue(SimAudioEvent.VICTORY, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.5f))
+            return
+        }
+
+        enclosureSystem.updateWallMasks(state.grid)
+        refreshEnclosures(computeBreachHints = true)
+
+        val duration = Tuning.repairDuration(state.wave)
+        state.phase = HarborPhase.REPAIR
+        state.phaseDuration = duration
+        state.phaseTimer = duration
+        state.skipCooldown = 0f
+
+        state.activePiece = polyominoBag.drawNext()
+        positionGhostOnBestInitialCell()
+    }
+
+    private fun stepRepairPhase(dt: Float) {
+        state.elapsedMatchSeconds += dt
+        if (state.skipCooldown > 0f) {
+            state.skipCooldown = (state.skipCooldown - dt).coerceAtLeast(0f)
+        }
+        state.phaseTimer -= dt
+        if (state.phaseTimer <= 0f) {
+            state.phaseTimer = 0f
+            concludeRepairPhase()
+        }
+    }
+
+    private fun concludeRepairPhase() {
+        enclosureSystem.updateWallMasks(state.grid)
+        refreshEnclosures(computeBreachHints = false)
+        awardCourtyardScore()
+
+        // Fail state: 0 enclosed Castles at end of Repair -> Harbor Overrun!
+        if (state.enclosedKeepCount <= 0) {
+            state.phase = HarborPhase.OVERRUN
+            state.activePiece = null
+            state.ghostPlacement = null
+            state.audioCues.add(SimAudioCue(SimAudioEvent.DEFEAT, Side.ENEMY, Tuning.PLAYFIELD_WIDTH * 0.5f))
+            return
+        }
+
+        state.wave++
+
+        for (i in state.cannons.indices) {
+            val c = state.cannons[i]
+            c.active = c.alive && c.componentId >= 0
+        }
+
+        val roomForCannons = (Tuning.MAX_CANNONS - state.aliveCannonCount()).coerceAtLeast(0)
+        state.pendingCannonsToPlace = state.enclosedKeepCount.coerceAtMost(roomForCannons)
+        if (state.pendingCannonsToPlace > 0 && hasAnyValidCannonPad()) {
+            enterArmPhase()
+        } else {
+            state.pendingCannonsToPlace = 0
+            enterBattlePhase()
+        }
+    }
+
+    private fun refreshEnclosures(computeBreachHints: Boolean) {
+        val summary = enclosureSystem.evaluateEnclosures(
+            grid = state.grid,
+            keeps = state.keeps,
+            cannons = state.cannons,
+            breachHintsOut = state.breachHints,
+            computeBreachHints = computeBreachHints,
+        )
+        state.enclosedKeepCount = summary.enclosedKeepCount
+        state.enclosedTileCount = summary.enclosedTileCount
+    }
+
+    private fun checkNewlyEnclosedKeeps() {
+        var sealedAnyKeep = false
+        for (i in state.keeps.indices) {
+            val keep = state.keeps[i]
+            if (keep.isEnclosed && !keep.wasEnclosedLastEval) {
+                sealedAnyKeep = true
+                state.vfxEvents.add(
+                    VfxEvent(VfxKind.COURTYARD_SEALED, keep.centerX, keep.centerY, 80f, Tuning.COURTYARD_SEAL_FLASH_HEX),
+                )
+            }
+        }
+        if (sealedAnyKeep) {
+            state.courtyardSealFlashTimer = 0.50f
+            state.audioCues.add(SimAudioCue(SimAudioEvent.WALL_ENCLOSED, Side.PLAYER, Tuning.PLAYFIELD_WIDTH * 0.3f))
+        }
+    }
+
+    private fun awardCourtyardScore() {
+        state.score += state.enclosedTileCount * Tuning.SCORE_PER_ENCLOSED_TILE +
+            state.enclosedKeepCount * Tuning.SCORE_PER_ENCLOSED_KEEP
+    }
+
+    private fun positionGhostOnBestInitialCell() {
+        val target = state.breachHints.firstOrNull() ?: run {
+            val home = state.keeps.firstOrNull { it.isHomeKeep } ?: state.keeps.firstOrNull()
+            if (home != null) GridCoord((home.col + 2).coerceAtMost(state.grid.cols - 1), home.row) else GridCoord(4, 6)
+        }
+        moveGhostToCell(target.col, target.row)
+    }
+
+    private fun updateGhostPlacement(rawCol: Int, rawRow: Int) {
+        val piece = state.activePiece
+        if (piece == null) {
+            state.ghostPlacement = null
+            return
+        }
+        state.ghostPlacement = enclosureSystem.evaluateGhostPlacement(
+            grid = state.grid,
+            keeps = state.keeps,
+            piece = piece,
+            anchorCol = rawCol,
+            anchorRow = rawRow,
+        )
+    }
+
+    private fun stampCannonEntity(col: Int, row: Int): CannonEntity {
+        val cannon = CannonEntity(id = nextCannonId++, col = col, row = row)
+        cannon.componentId = state.grid.cell(col, row).componentId
+        cannon.active = true
+        state.cannons.add(cannon)
+        for (dc in 0 until Tuning.CANNON_SIZE_TILES) {
+            for (dr in 0 until Tuning.CANNON_SIZE_TILES) {
+                state.grid.cell(col + dc, row + dr).cannonId = cannon.id
+            }
+        }
+        return cannon
+    }
+
+    private fun hasAnyValidCannonPad(): Boolean {
+        val maxCol = state.grid.cols - Tuning.CANNON_SIZE_TILES
+        val maxRow = state.grid.rows - Tuning.CANNON_SIZE_TILES
+        for (r in 0..maxRow) {
+            for (c in 0..maxCol) {
+                if (canPlaceCannonAt(c, r)) return true
+            }
+        }
+        return false
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Iron Quay</string>
+    <string name="offline_notice">Offline - Ad-free - No data collected</string>
+    <string name="rate_app_subtitle">Rate Iron Quay on Google Play</string>
+    <string name="privacy_policy_url">https://guyguy2.github.io/IronQuay/privacy.html</string>
+</resources>

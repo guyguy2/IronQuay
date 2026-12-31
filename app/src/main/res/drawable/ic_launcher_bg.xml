@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sunlit Mediterranean sky -->
+    <path android:pathData="M0,0 L108,0 L108,42 L0,42 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="0"
+                android:endX="54"
+                android:endY="42">
+                <item android:offset="0.0" android:color="#CBE8F2" />
+                <item android:offset="0.65" android:color="#9ED5E8" />
+                <item android:offset="1.0" android:color="#FFF3D1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Aegean cerulean-teal harbor bay -->
+    <path android:pathData="M0,42 L108,42 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="42"
+                android:endX="54"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#2DA5B8" />
+                <item android:offset="0.48" android:color="#1A799C" />
+                <item android:offset="1.0" android:color="#125B7E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle sunlit sea shimmer streaks -->
+    <path
+        android:fillColor="#48B8F1F4"
+        android:pathData="M68,52 L92,47 L93,49 L69,54 Z M74,66 L100,60 L101,62 L75,68 Z M66,82 L94,76 L95,78 L67,84 Z" />
+    <!-- Angled Mediterranean limestone cliff headland & rock strata -->
+    <path
+        android:fillColor="#A87C4B"
+        android:pathData="M0,66 L52,82 L76,72 L76,84 L52,96 L0,82 Z" />
+    <path
+        android:fillColor="#8C6234"
+        android:pathData="M52,82 L76,72 L76,84 L52,96 Z" />
+    <!-- Top sunlit coastal turf & cliff plateau -->
+    <path
+        android:fillColor="#C9B27C"
+        android:pathData="M0,52 L28,44 L76,60 L76,72 L52,82 L0,66 Z" />
+    <path
+        android:fillColor="#E7D5A8"
+        android:pathData="M0,64 L52,80 L76,70 L76,73 L52,83 L0,67 Z" />
+    <!-- Crisp white surf foam at cliff base -->
+    <path
+        android:fillColor="#CCF7FBFC"
+        android:pathData="M0,82 L52,96 L78,84 L79,87 L52,99 L0,85 Z" />
+</vector>

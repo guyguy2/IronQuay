@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure #FFFFFF themed silhouette strictly within 66dp safe zone (center 54,54, r <= 33) -->
+    <!-- Isometric bastion lower plinth -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,62 L52,72 L71,62 L71,52 L52,61 L33,52 Z" />
+    <!-- Citadel tower body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,49 L52,57 L68,49 L68,39 L52,47 L36,39 Z" />
+    <!-- Sloped 3D pyramid keep roof -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,37 L52,25 L69,37 L52,44 Z" />
+    <!-- Fluttering mast pennant -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,23 L62,26 L52,29 Z" />
+    <!-- Elevated brass coastal cannon barrel -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M56,64 L76,55 L79,61 L59,70 Z" />
+    <!-- Muzzle burst spark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M80,50 L82,53 L85,54 L82,56 L81,59 L79,56 L76,55 L79,53 Z" />
+</vector>
