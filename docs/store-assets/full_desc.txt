@@ -8,7 +8,7 @@ KEY FEATURES
 - 5 Distinct Naval & Shore Threats: Intercept Coral Sloops, Brass Brigantines, Ironclad Mortar Barges that leave temporary scorch craters, Corsair Landing Craft deploying inland Shore Sappers, and volatile Powder Fire-Ships that trigger chain explosions at sea.
 - Fair Polyomino Repair Bag: Seal 1-HP breachable walls using 10 rotating polyomino shapes with strict cardinal enclosure rules, pulsing breach hints, a 4-draw small-piece drought guard, and zero auto-solve shortcuts.
 - Earned Brass Fortifications: From Wave 3 onward, reward sharp play with 2-HP Brass Wall charges earned by sinking Ironclads, triggering powder-ship chain blasts, or enclosing secondary keeps.
-- Announcer Callouts & Tactile Polish: Original bundled arcade voice callouts, brass cannon recoil, hitstop, screen shake, and countdown urgency cues, with independent audio (SFX, Music, Voice), haptic, and Reduced Motion toggles in Settings.
+- Announcer Callouts & Tactile Polish: 13 original bundled arcade voice callouts with wave-rotating phrases, brass cannon recoil, hitstop, screen shake, and countdown urgency cues, with independent audio (SFX, Music, Voice), haptic, and Reduced Motion toggles in Settings.
 
 CONTROLS & ACCESSIBILITY
 - Fixed single-screen landscape view with zero camera pan or zoom.
