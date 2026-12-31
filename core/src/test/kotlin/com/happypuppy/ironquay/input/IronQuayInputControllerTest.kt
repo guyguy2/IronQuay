@@ -413,4 +413,61 @@ class IronQuayInputControllerTest {
         assertEquals(3, engine.state.activeCannonCount())
         assertEquals(0, engine.state.pendingCannonsToPlace)
     }
+
+    @Test
+    fun armTapNearMiddleOfStarterCourtyardSnapsToNonStrandingPad() {
+        val engine = IronQuayEngine(seed = 66L)
+        engine.startMatch(mapIndex = 0, seed = 66L)
+        assertTrue(engine.selectHomeKeep(0)) // North Bluff interior cols 3..6, rows 8..11
+        val layout = createLayout()
+        val settings = IronQuaySettings()
+        val listener = RecordingListener()
+        val controller = IronQuayInputController(listener)
+
+        // Tap directly over the stranding middle coordinate (4, 8) -> must snap to non-stranding pad!
+        val midX = HarborProjection.gridToScreenX(5.0f, 9.0f, layout.gridX)
+        val midY = HarborProjection.gridToScreenY(5.0f, 9.0f, HarborProjection.LAND_LEVEL_Z, layout.gridY)
+        controller.touchDown(midX, midY, 0, engine, layout, settings, ActiveModal.NONE, false)
+        controller.touchUp(midX, midY, 0, engine, layout, settings, ActiveModal.NONE, false)
+        assertEquals(1, engine.state.aliveCannonCount())
+        val placed = engine.state.cannons[0]
+        assertFalse("Must not snap onto stranding pad (4, 8)", placed.col == 4 && placed.row == 8)
+
+        // Remaining 2 starter cannons must still fit cleanly.
+        val pads = mutableListOf<com.happypuppy.ironquay.sim.GridCoord>()
+        repeat(2) {
+            engine.listRecommendedCannonPads(pads)
+            assertTrue(pads.isNotEmpty())
+            assertTrue(engine.placeCannonAt(pads[0].col, pads[0].row))
+        }
+        assertEquals(HarborPhase.BATTLE, engine.state.phase)
+        assertEquals(3, engine.state.aliveCannonCount())
+    }
+
+    @Test
+    fun holdFireCadenceScalesFasterForEightPlusCannons() {
+        val engine = enterBattlePhase(seed = 77L)
+        // Add 6 more active cannons (9 total) to verify dynamic hold-fire beats 0.22s cap.
+        for (i in 0 until 6) {
+            val extra = com.happypuppy.ironquay.sim.CannonEntity(id = 100 + i, col = 1, row = 2 + i)
+            extra.active = true
+            extra.alive = true
+            engine.state.cannons.add(extra)
+        }
+        assertEquals(9, engine.state.activeCannonCount())
+
+        val layout = createLayout()
+        val settings = IronQuaySettings(reticleAiming = false)
+        val controller = IronQuayInputController(RecordingListener())
+
+        val aimX = HarborProjection.gridToScreenX(18.5f, 6.5f, layout.gridX)
+        val aimY = HarborProjection.gridToScreenY(18.5f, 6.5f, HarborProjection.LAND_LEVEL_Z, layout.gridY)
+        controller.touchDown(aimX, aimY, 0, engine, layout, settings, ActiveModal.NONE, false)
+        assertEquals(1, activePlayerShellCount(engine))
+
+        // At 0.22s fixed cadence, 0.36s would fire only 1 additional shot (2 total).
+        // With dynamic scaling (1.60 / 9 * 0.85 = 0.151s), 0.36s fires 2 additional shots (3 total)!
+        controller.update(0.36f, engine, settings, ActiveModal.NONE, false)
+        assertTrue("Expected >= 3 shells in 0.36s with 9 active cannons", activePlayerShellCount(engine) >= 3)
+    }
 }

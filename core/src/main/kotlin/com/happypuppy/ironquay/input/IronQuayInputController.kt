@@ -194,7 +194,7 @@ class IronQuayInputController(
                 if (activeDockFirePointerId == NO_POINTER && hit.enabled) {
                     activeDockFirePointerId = pointer
                     pressedControlId = UiControlId.DOCK_FIRE
-                    dockFireHoldTimer = Tuning.HOLD_FIRE_INTERVAL_SECONDS
+                    dockFireHoldTimer = holdFireIntervalFor(engine)
                     fireBattleShot(engine, reticlePlayfieldX, reticlePlayfieldY)
                     listener.onUiControlClicked(UiControlId.DOCK_FIRE)
                 }
@@ -380,13 +380,15 @@ class IronQuayInputController(
             return
         }
 
+        val holdInterval = holdFireIntervalFor(engine)
+
         if (!settings.reticleAiming &&
             playfieldPointerId != NO_POINTER &&
             playfieldMode == PlayfieldPointerMode.BATTLE_HOLD_FIRE
         ) {
             battleHoldTimer -= dt
             while (battleHoldTimer <= 0f) {
-                battleHoldTimer += Tuning.HOLD_FIRE_INTERVAL_SECONDS
+                battleHoldTimer += holdInterval
                 fireBattleShot(engine, battleHoldAimX, battleHoldAimY)
             }
         }
@@ -394,7 +396,7 @@ class IronQuayInputController(
         if (settings.reticleAiming && activeDockFirePointerId != NO_POINTER) {
             dockFireHoldTimer -= dt
             while (dockFireHoldTimer <= 0f) {
-                dockFireHoldTimer += Tuning.HOLD_FIRE_INTERVAL_SECONDS
+                dockFireHoldTimer += holdInterval
                 fireBattleShot(engine, reticlePlayfieldX, reticlePlayfieldY)
             }
         }
@@ -457,7 +459,7 @@ class IronQuayInputController(
                     playfieldMode = PlayfieldPointerMode.BATTLE_HOLD_FIRE
                     battleHoldAimX = px
                     battleHoldAimY = py
-                    battleHoldTimer = Tuning.HOLD_FIRE_INTERVAL_SECONDS
+                    battleHoldTimer = holdFireIntervalFor(engine)
                     fireBattleShot(engine, px, py)
                 }
                 return true
@@ -640,7 +642,7 @@ class IronQuayInputController(
     }
 
     private fun tryPlaceNearestCannonPad(px: Float, py: Float, engine: IronQuayEngine) {
-        engine.listValidCannonPads(cannonPadScratch)
+        engine.listRecommendedCannonPads(cannonPadScratch)
         if (cannonPadScratch.isEmpty()) {
             listener.onPlayfieldFeedback(PlayfieldFeedbackKind.CANNON_INVALID, px, py)
             return
@@ -679,6 +681,13 @@ class IronQuayInputController(
         } else {
             listener.onPlayfieldFeedback(PlayfieldFeedbackKind.CANNON_INVALID, px, py)
         }
+    }
+
+    private fun holdFireIntervalFor(engine: IronQuayEngine): Float {
+        val active = engine.state.activeCannonCount().coerceAtLeast(1)
+        val scaled = (Tuning.CANNON_RELOAD_SECONDS / active.toFloat()) * 0.85f
+        return minOf(Tuning.HOLD_FIRE_INTERVAL_SECONDS, scaled)
+            .coerceAtLeast(Tuning.HOLD_FIRE_MIN_INTERVAL_SECONDS)
     }
 
     private fun fireBattleShot(engine: IronQuayEngine, px: Float, py: Float) {

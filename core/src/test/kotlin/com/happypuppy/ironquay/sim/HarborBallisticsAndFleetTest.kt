@@ -209,4 +209,91 @@ class HarborBallisticsAndFleetTest {
         }
         assertEquals("Exposed cannon destroyed by Shore Sapper", cannonsBefore - 1, engine.state.aliveCannonCount())
     }
+
+    @Test
+    fun cannonRecoilReadyFlashAndShipSinkBreachHitstopTriggerDeterministically() {
+        val engine = startBattleEngine(seed = 303L)
+        // Keep an enemy ship on screen so Battle doesn't clear early before 1.60s reload completes.
+        val anchorShip = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.IRONCLAD_MORTAR_BARGE, 760f, 380f)
+        anchorShip.fireCooldown = 99f
+        assertTrue(engine.fireAt(600f, 120f))
+        val cannon = engine.state.cannons.first { it.reloadRemaining > 0f }
+        assertEquals(Tuning.CANNON_RECOIL_SECONDS, cannon.recoilTimer, 0.001f)
+        assertEquals(0f, cannon.readyFlashTimer, 0.001f)
+
+        // Step past recoil (0.22s) and through reload (1.60s) -> readyFlashTimer sparks cleanly.
+        var sawReadyFlash = false
+        repeat(120) {
+            engine.fixedStep()
+            if (cannon.readyFlashTimer > 0f) sawReadyFlash = true
+        }
+        assertEquals(0f, cannon.recoilTimer, 0.001f)
+        assertTrue("Cannon must trigger readyFlashTimer when reload completes", sawReadyFlash)
+        engine.state.ships.clear()
+
+        // Brigantine sink triggers ship-sink hitstop & shake.
+        val brig = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.BRASS_BRIGANTINE, 600f, 220f)
+        brig.hp = 1.0f
+        engine.state.hitstopTimer = 0f
+        engine.state.screenShake = 0f
+        engine.state.cannons.forEach { it.reloadRemaining = 0f }
+        assertTrue(engine.fireAt(brig.x, brig.y))
+        repeat(90) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
+        assertFalse(brig.alive)
+        assertTrue(engine.state.hitstopTimer >= Tuning.HITSTOP_SHIP_SINK_SECONDS - 0.001f)
+        assertTrue(engine.state.screenShake >= Tuning.SHAKE_BRIG_SINK - 0.01f)
+
+        // Ironclad sink triggers heavy hitstop & shake.
+        val ironclad = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.IRONCLAD_MORTAR_BARGE, 600f, 220f)
+        ironclad.hp = 1.0f
+        engine.state.hitstopTimer = 0f
+        engine.state.screenShake = 0f
+        engine.state.cannons.forEach { it.reloadRemaining = 0f }
+        assertTrue(engine.fireAt(ironclad.x, ironclad.y))
+        repeat(90) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
+        assertFalse(ironclad.alive)
+        assertTrue(engine.state.hitstopTimer >= Tuning.HITSTOP_HEAVY_SINK_SECONDS - 0.001f)
+        assertTrue(engine.state.screenShake >= Tuning.SHAKE_IRONCLAD_SINK - 0.01f)
+
+        // Enemy wall breach triggers breach hitstop & shake.
+        engine.state.hitstopTimer = 0f
+        engine.state.screenShake = 0f
+        engine.ballistics.fireEnemyShell(engine.state, 620f, 240f, 10, 7, leavesCrater = false, isSiegeBomb = false)
+        repeat(100) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
+        assertTrue(engine.state.hitstopTimer >= Tuning.HITSTOP_BREACH_SECONDS - 0.001f)
+        assertTrue(engine.state.screenShake >= Tuning.SHAKE_WALL_BREACH - 0.01f)
+    }
+
+    @Test
+    fun waveSchedulesEscalateSmoothlyAndEscortFireShipsWithinPowderChainRange() {
+        var prevTotalHp = 0f
+        for (wave in 1..Tuning.TOTAL_WAVES) {
+            val schedule = NavalFleetSystem.buildWaveSchedule(wave)
+            assertTrue("Wave $wave must schedule ships", schedule.isNotEmpty())
+            val battleDur = Tuning.battleDuration(wave)
+            var lastT = 0f
+            var totalHp = 0f
+            for (s in schedule) {
+                assertTrue("Wave $wave spawn times must be non-decreasing", s.spawnAtElapsed >= lastT)
+                assertTrue("Wave $wave last spawn must leave >= 12s before ceasefire", s.spawnAtElapsed <= battleDur - 12f)
+                assertTrue("Wave $wave preferredRow in playable sea rows", s.preferredRow in 2..(Tuning.GRID_ROWS - 3))
+                lastT = s.spawnAtElapsed
+                totalHp += s.kind.maxHp
+            }
+            assertTrue("Wave $wave total HP ($totalHp) must escalate over wave ${wave - 1} ($prevTotalHp)", totalHp > prevTotalHp)
+            prevTotalHp = totalHp
+
+            if (wave >= 3) {
+                val hasEscortedFireShip = schedule.any { fire ->
+                    fire.kind == ShipKind.POWDER_FIRE_SHIP &&
+                        schedule.any { escort ->
+                            escort !== fire &&
+                                kotlin.math.abs(escort.spawnAtElapsed - fire.spawnAtElapsed) <= 1.0f &&
+                                kotlin.math.abs(escort.preferredRow - fire.preferredRow) <= 2
+                        }
+                }
+                assertTrue("Wave $wave must pair at least one Fire-Ship with an escort for Powder-Chain play", hasEscortedFireShip)
+            }
+        }
+    }
 }

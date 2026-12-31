@@ -155,6 +155,7 @@ class IronQuayAudioController(
         side: Side,
         worldX: Float,
         phase: HarborPhase = HarborPhase.BATTLE,
+        phaseTimer: Float = 0f,
     ) {
         if (disposed) return
         val pan = worldXToPan(worldX)
@@ -193,11 +194,29 @@ class IronQuayAudioController(
                 triggerHaptic(HapticKind.PIECE_SNAP)
             }
             SimAudioEvent.WALL_ENCLOSED -> {
-                playSfx(SfxKey.MODULE_READY, volume = 0.90f, pan = pan, pitchJitter = 0.02f)
+                playSfx(SfxKey.MODULE_READY, volume = 0.88f, pan = pan, pitchJitter = 0.02f)
+                playSfxFixedPitch(SfxKey.STAR_2, volume = 0.68f, pan = pan, pitch = 1.06f)
                 triggerHaptic(HapticKind.WALL_ENCLOSED)
                 if (phase == HarborPhase.REPAIR) {
                     requestVoice(VoiceCallout.HARBOR_SEALED)
                 }
+            }
+            SimAudioEvent.COURTYARD_EXPANDED -> {
+                playSfxFixedPitch(SfxKey.STAR_1, volume = 0.64f, pan = pan, pitch = 1.04f)
+                triggerHaptic(HapticKind.PIECE_SNAP)
+            }
+            SimAudioEvent.BRASS_REWARD_EARNED -> {
+                playSfxFixedPitch(SfxKey.UPGRADE_READY, volume = 0.90f, pan = pan, pitch = 1.04f)
+                triggerHaptic(HapticKind.WALL_ENCLOSED)
+            }
+            SimAudioEvent.COUNTDOWN_TICK -> {
+                val sec = kotlin.math.ceil(phaseTimer.coerceAtLeast(0.01f).toDouble()).toInt().coerceIn(1, 5)
+                val pitch = 1.24f - (sec - 1) * 0.075f
+                playSfxFixedPitch(SfxKey.UI_CLICK, volume = 0.82f, pan = 0f, pitch = pitch)
+                if (sec <= 2) {
+                    playSfxFixedPitch(SfxKey.SHIELD_PING, volume = 0.42f, pan = 0f, pitch = 1.05f + (2 - sec) * 0.12f)
+                }
+                triggerHaptic(HapticKind.UI_TAP)
             }
             SimAudioEvent.BREACH_ALARM -> {
                 playSfx(SfxKey.CORE_BREACH, volume = 0.96f, pan = pan, pitchJitter = 0.04f)
@@ -317,6 +336,16 @@ class IronQuayAudioController(
         if (now - lastPlayTimeNs[idx] < key.defaultCooldownNs) return
         lastPlayTimeNs[idx] = now
         val pitch = if (pitchJitter > 0f) MathUtils.random(1f - pitchJitter, 1f + pitchJitter) else 1f
+        sound.play(volume, pitch, pan)
+    }
+
+    private fun playSfxFixedPitch(key: SfxKey, volume: Float, pan: Float, pitch: Float) {
+        if (!sfxEnabled || disposed) return
+        val idx = key.ordinal
+        val sound = sounds[idx] ?: return
+        val now = System.nanoTime()
+        if (now - lastPlayTimeNs[idx] < key.defaultCooldownNs) return
+        lastPlayTimeNs[idx] = now
         sound.play(volume, pitch, pan)
     }
 

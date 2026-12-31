@@ -325,6 +325,7 @@ class UiIconControlsTest {
             "textOnPrimary on actionPrimaryBg" to (theme.textOnPrimaryHex to theme.actionPrimaryBgHex),
             "hudAccent on hudBg" to (theme.hudAccentHex to theme.hudBgHex),
             "hudAccent on hudCardRow" to (theme.hudAccentHex to theme.hudCardRowHex),
+            "hudSecondaryAccent on hudCardRow" to (theme.hudSecondaryAccentHex to theme.hudCardRowHex),
             "hudBorder on hudBg" to (theme.hudBorderHex to theme.hudBgHex),
             "hudBorder on hudCardRow" to (theme.hudBorderHex to theme.hudCardRowHex),
             "phaseStepActiveBorder on hudBg" to (theme.phaseStepActiveBorderHex to theme.hudBgHex),
@@ -452,6 +453,13 @@ class UiIconControlsTest {
         assertEquals(firstPads.size, secondPads.size)
         for (i in firstPads.indices) {
             assertTrue("listValidCannonPads must reuse pooled GridCoord instances", firstPads[i] === secondPads[i])
+        }
+
+        engine.listRecommendedCannonPads(firstPads)
+        engine.listRecommendedCannonPads(secondPads)
+        assertEquals(3, firstPads.size)
+        for (i in firstPads.indices) {
+            assertTrue("listRecommendedCannonPads must reuse pooled GridCoord instances", firstPads[i] === secondPads[i])
         }
     }
 

@@ -59,8 +59,11 @@ object Tuning {
 
     const val WALL_TIMBER_HP = 1
     const val WALL_BRASS_HP = 2
+    const val BRASS_REWARD_MIN_WAVE = 3
+    const val MAX_EARNED_BRASS_CHARGES = 2
     const val CRATER_DURATION_WAVES = 1
     const val MAX_BREACH_HINTS = 4
+    const val COUNTDOWN_URGENCY_SECONDS = 5.0f
 
     // --- Cannons & 2.5D Ballistics ---
     const val CANNON_RELOAD_SECONDS = 1.60f
@@ -68,6 +71,9 @@ object Tuning {
     const val SHELL_FLIGHT_MAX = 1.15f
 
     const val HOLD_FIRE_INTERVAL_SECONDS = 0.22f
+    const val HOLD_FIRE_MIN_INTERVAL_SECONDS = 0.11f
+    const val CANNON_RECOIL_SECONDS = 0.22f
+    const val CANNON_READY_FLASH_SECONDS = 0.24f
     const val CANNON_SELF_SAFE_RADIUS_TILES = 1.5f
     const val CANNON_SELF_SAFE_RADIUS_U = CANNON_SELF_SAFE_RADIUS_TILES * TILE_SIZE // 48f
 
@@ -134,9 +140,21 @@ object Tuning {
     const val SCORE_WAVE_CLEAR_BONUS = 200
     const val SCORE_POWDER_CHAIN_BONUS = 150
 
-    // --- Feel & hitstop anchors ---
+    // --- Feel, hitstop & screen-shake anchors ---
     const val HITSTOP_SECONDS = 0.045f
+    const val HITSTOP_BREACH_SECONDS = 0.025f
+    const val HITSTOP_SHIP_SINK_SECONDS = 0.028f
+    const val HITSTOP_HEAVY_SINK_SECONDS = 0.045f
     const val SCREEN_SHAKE_DECAY = 8.0f
+    const val SHAKE_SLOOP_SINK = 2.4f
+    const val SHAKE_BRIG_SINK = 4.2f
+    const val SHAKE_IRONCLAD_SINK = 7.2f
+    const val SHAKE_WALL_BREACH = 5.5f
+    const val SHAKE_SAPPER_BLAST = 7.0f
+    const val SHAKE_FIRE_SHIP_BLAST = 9.0f
+    const val SHAKE_POWDER_CHAIN = 10.0f
+    const val COURTYARD_SEAL_FLASH_SECONDS = 0.60f
+    const val COURTYARD_EXPAND_FLASH_SECONDS = 0.30f
 
     // --- Palette anchors (Mediterranean Cliff Bastion daytime exception [decided 2026-12-20]) ---
     const val SKY_TOP_HEX = 0xCBE8F2

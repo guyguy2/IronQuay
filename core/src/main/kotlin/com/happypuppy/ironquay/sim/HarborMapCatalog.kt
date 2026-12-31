@@ -32,7 +32,7 @@ object HarborMapCatalog {
                 12, // row 7
                 12, // row 8
                 11, // row 9
-                10, // row 10
+                11, // row 10 (keeps >= 1 seaward detour tile east of Central Headland ring col 10)
                 10, // row 11
                 10, // row 12
                 10, // row 13
@@ -164,7 +164,7 @@ object HarborMapCatalog {
                 12, // row 5
                 12, // row 6
                 11, // row 7
-                10, // row 8
+                11, // row 8 (keeps >= 1 seaward detour tile east of Crescent North ring col 10)
                 11, // row 9
                 12, // row 10
                 12, // row 11

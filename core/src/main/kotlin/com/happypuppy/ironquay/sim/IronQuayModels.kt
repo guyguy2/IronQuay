@@ -107,6 +107,9 @@ enum class SimAudioEvent {
     FLAK_INTERCEPT,
     WALL_PLACE,
     WALL_ENCLOSED,
+    COURTYARD_EXPANDED,
+    BRASS_REWARD_EARNED,
+    COUNTDOWN_TICK,
     BREACH_ALARM,
     SALVO_HORN,
     WALL_SCRAP,
@@ -323,6 +326,7 @@ class KeepEntity(
     var isHomeKeep: Boolean = false
     var isEnclosed: Boolean = false
     var wasEnclosedLastEval: Boolean = false
+    var hasBonusBrassRewarded: Boolean = false
     var componentId: Int = -1
 }
 
@@ -337,6 +341,8 @@ class CannonEntity(
     var alive: Boolean = true
     var active: Boolean = true
     var reloadRemaining: Float = 0f
+    var recoilTimer: Float = 0f
+    var readyFlashTimer: Float = 0f
     var activeShellCount: Int = 0
     var componentId: Int = -1
     var aimAngleRad: Float = 0f
@@ -496,8 +502,12 @@ class HarborState(
     var enclosedKeepCount: Int = 0
     var enclosedTileCount: Int = 0
     var pendingCannonsToPlace: Int = 0
+    var hasOpenCannonPad: Boolean = false
+    var earnedBrassWallCharges: Int = 0
+    var combatBrassAwardedThisWave: Boolean = false
 
     var skipCooldown: Float = 0f
+    var lastUrgencyTickSecond: Int = -1
 
     var activePiece: PolyominoPiece? = null
     var ghostPlacement: GhostPlacement? = null
@@ -512,6 +522,8 @@ class HarborState(
     var sappersKilledTotal: Int = 0
     var powderChainsTriggered: Int = 0
     var wallsPlacedTotal: Int = 0
+    var brassWallsEarnedTotal: Int = 0
+    var brassWallsPlacedTotal: Int = 0
 
     val keeps: MutableList<KeepEntity> = mutableListOf()
     val cannons: MutableList<CannonEntity> = mutableListOf()

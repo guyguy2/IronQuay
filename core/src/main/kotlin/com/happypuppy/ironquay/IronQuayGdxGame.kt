@@ -102,10 +102,11 @@ class IronQuayGdxGame(
     private val splash = StartupSplashController()
     private val titlePreviewState = HarborState()
     private val safeInsetsPxBuffer = FloatArray(4)
+    private val previewArcScratch = FloatArray(3)
     private val touchWorldScratch = Vector2()
     private val cannonPadsScratch: MutableList<GridCoord> = ArrayList(64)
     private val audioCueConsumer: (SimAudioCue) -> Unit = { cue ->
-        audioController.handleCue(cue.event, cue.side, cue.worldX, engine.state.phase)
+        audioController.handleCue(cue.event, cue.side, cue.worldX, engine.state.phase, engine.state.phaseTimer)
     }
 
     private var saveData: IronQuaySaveData = IronQuaySaveData()
@@ -445,7 +446,7 @@ class IronQuayGdxGame(
         batch.projectionMatrix = viewport.camera.combined
 
         if (stateToDraw.phase == HarborPhase.ARM) {
-            engine.listValidCannonPads(cannonPadsScratch)
+            engine.listRecommendedCannonPads(cannonPadsScratch)
         } else {
             cannonPadsScratch.clear()
         }
@@ -487,6 +488,7 @@ class IronQuayGdxGame(
             isNewBestRun = isNewBestRun,
             bridge = bridge,
             logoTexture = logoTexture,
+            reducedMotion = reducedMotion,
         )
 
         // Re-enable GL_BLEND after SpriteBatch.end() before blended ShapeRenderer splash overlay.
@@ -728,11 +730,10 @@ class IronQuayGdxGame(
         shell.duration = 1.0f
         shell.elapsed = progressU
         shell.apexHeight = apex
-        val pt = FloatArray(3)
-        HarborBallistics.sampleArcPoint(startX, startY, targetX, targetY, apex, progressU, pt)
-        shell.x = pt[0]
-        shell.y = pt[1]
-        shell.z = pt[2]
+        HarborBallistics.sampleArcPoint(startX, startY, targetX, targetY, apex, progressU, previewArcScratch)
+        shell.x = previewArcScratch[0]
+        shell.y = previewArcScratch[1]
+        shell.z = previewArcScratch[2]
     }
 
     private fun isInActiveGameplayPhase(phase: HarborPhase): Boolean = when (phase) {

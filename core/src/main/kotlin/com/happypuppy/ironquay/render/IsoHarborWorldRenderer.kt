@@ -154,7 +154,7 @@ internal class IsoHarborWorldRenderer {
         drawDioramaPlinth(shapes, grid, gridX, gridY)
 
         // 3. Back-to-front terrain & sea plane + 10u limestone coastal cliffs + courtyards + craters.
-        drawTerrainAndCliffs(shapes, theme, state, gridX, gridY, waveT)
+        drawTerrainAndCliffs(shapes, theme, state, gridX, gridY, waveT, reducedMotion)
 
         // 4. Crisp angled alignment grid during placement phases.
         if (state.phase == HarborPhase.REPAIR || state.phase == HarborPhase.ARM) {
@@ -185,7 +185,7 @@ internal class IsoHarborWorldRenderer {
         drawIsoShells(shapes, theme, state, gridX, gridY)
 
         // 10. Projected VFX splashes, explosions, and courtyard seal rings.
-        drawIsoVfxPool(shapes, vfxPool, grid, gridX, gridY)
+        drawIsoVfxPool(shapes, vfxPool, grid, gridX, gridY, reducedMotion)
 
         // 11. Battle tap-fire pulse & optional drag-reticle projected onto the 45-degree plane.
         if (tapPulseTimer > 0f) {
@@ -399,10 +399,12 @@ internal class IsoHarborWorldRenderer {
         gridX: Float,
         gridY: Float,
         waveT: Float,
+        reducedMotion: Boolean,
     ) {
         val grid = state.grid
         val maxBucket = grid.cols + grid.rows - 2
-        val sealFlash = (state.courtyardSealFlashTimer / 0.55f).coerceIn(0f, 1f)
+        val rawSealFlash = (state.courtyardSealFlashTimer / Tuning.COURTYARD_SEAL_FLASH_SECONDS).coerceIn(0f, 1f)
+        val sealFlash = if (reducedMotion) rawSealFlash * 0.45f else rawSealFlash
 
         for (s in 0..maxBucket) {
             val minCol = (s - (grid.rows - 1)).coerceAtLeast(0)
@@ -650,6 +652,8 @@ internal class IsoHarborWorldRenderer {
     ) {
         val grid = state.grid
         val maxBucket = grid.cols + grid.rows - 2
+        val rawSealFlash = (state.courtyardSealFlashTimer / Tuning.COURTYARD_SEAL_FLASH_SECONDS).coerceIn(0f, 1f)
+        val sealRimAlpha = if (reducedMotion) rawSealFlash * 0.45f else rawSealFlash * 0.92f
 
         for (s in 0..maxBucket) {
             // 1. Extruded 1x1 Walls in diagonal slice s.
@@ -659,12 +663,15 @@ internal class IsoHarborWorldRenderer {
                 val r = (grid.rows - 1) - (s - c)
                 val cell = grid.cell(c, r)
                 if (cell.hasIntactWall) {
+                    val rimAlpha = if (sealRimAlpha > 0.01f && isAdjacentToEnclosed(grid, c, r)) sealRimAlpha else 0f
                     drawIsoExtrudedWall(
                         shapes = shapes,
+                        theme = theme,
                         c = c,
                         r = r,
                         isTwoHp = cell.wallMaterial == WallMaterial.BRASS_2HP && cell.wallHp >= Tuning.WALL_BRASS_HP,
                         autoTileMask = cell.autoTileMask,
+                        sealRimAlpha = rimAlpha,
                         gridX = gridX,
                         gridY = gridY,
                     )
@@ -683,7 +690,7 @@ internal class IsoHarborWorldRenderer {
             for (i in state.cannons.indices) {
                 val cannon = state.cannons[i]
                 if (cannon.alive && HarborProjection.painterBucket(cannon.col, cannon.row, grid.rows) == s) {
-                    drawIsoCannon(shapes, theme, cannon, gridX, gridY)
+                    drawIsoCannon(shapes, theme, cannon, gridX, gridY, reducedMotion)
                 }
             }
 
@@ -711,12 +718,20 @@ internal class IsoHarborWorldRenderer {
         }
     }
 
+    private fun isAdjacentToEnclosed(grid: HarborGrid, c: Int, r: Int): Boolean =
+        (r + 1 < grid.rows && grid.cell(c, r + 1).isEnclosed) ||
+            (r - 1 >= 0 && grid.cell(c, r - 1).isEnclosed) ||
+            (c + 1 < grid.cols && grid.cell(c + 1, r).isEnclosed) ||
+            (c - 1 >= 0 && grid.cell(c - 1, r).isEnclosed)
+
     private fun drawIsoExtrudedWall(
         shapes: ShapeRenderer,
+        theme: HarborThemeGdxColors,
         c: Int,
         r: Int,
         isTwoHp: Boolean,
         autoTileMask: Int,
+        sealRimAlpha: Float,
         gridX: Float,
         gridY: Float,
     ) {
@@ -779,6 +794,17 @@ internal class IsoHarborWorldRenderer {
         // Top sunlit battlement walkway face.
         shapes.color = topCol
         drawQuad(shapes, swX, swY1, seX, seY1, neX, neY1, nwX, nwY1)
+
+        if (sealRimAlpha > 0.01f) {
+            tmpColor.set(
+                theme.courtyardSealFlash.r,
+                theme.courtyardSealFlash.g,
+                theme.courtyardSealFlash.b,
+                sealRimAlpha * 0.65f,
+            )
+            shapes.color = tmpColor
+            drawQuad(shapes, swX, swY1, seX, seY1, neX, neY1, nwX, nwY1)
+        }
 
         if (isTwoHp) {
             shapes.color = wall2BrassTrim
@@ -1000,6 +1026,7 @@ internal class IsoHarborWorldRenderer {
         cannon: CannonEntity,
         gridX: Float,
         gridY: Float,
+        reducedMotion: Boolean,
     ) {
         val cf = cannon.col.toFloat()
         val rf = cannon.row.toFloat()
@@ -1028,6 +1055,24 @@ internal class IsoHarborWorldRenderer {
         val cx = HarborProjection.gridToScreenX(cf + 1.0f, rf + 1.0f, gridX)
         val cy = HarborProjection.gridToScreenY(cf + 1.0f, rf + 1.0f, z0 + pedH + 1.5f, gridY)
 
+        // Subtle reload indicator or brass ready-glint on the stone pedestal.
+        if (cannon.active && cannon.reloadRemaining > 0f) {
+            val pct = (1f - cannon.reloadRemaining / Tuning.CANNON_RELOAD_SECONDS).coerceIn(0f, 1f)
+            val barW = 20f
+            val barX = cx - barW * 0.5f
+            val barY = cy - 11.5f
+            shapes.color = inkOutline
+            shapes.rect(barX - 1f, barY - 1f, barW + 2f, 4.0f)
+            shapes.color = theme.cannonBarrel
+            shapes.rect(barX, barY, barW * pct, 2.0f)
+        } else if (cannon.active && cannon.readyFlashTimer > 0f) {
+            val flashU = (cannon.readyFlashTimer / Tuning.CANNON_READY_FLASH_SECONDS).coerceIn(0f, 1f)
+            val glintAlpha = if (reducedMotion) flashU * 0.40f else flashU * 0.85f
+            tmpColor.set(wall2BrassBright.r, wall2BrassBright.g, wall2BrassBright.b, glintAlpha)
+            shapes.color = tmpColor
+            drawIsoDiamondOutline(shapes, cx, cy + 0.4f, 14.5f + (1f - flashU) * 3.5f, 8.8f + (1f - flashU) * 2.1f, 2.2f)
+        }
+
         shapes.color = inkOutline
         drawIsoDiamond(shapes, cx, cy, 13.5f, 8.2f)
         shapes.color = if (cannon.active) theme.cannonBase else cannonInactive
@@ -1046,11 +1091,9 @@ internal class IsoHarborWorldRenderer {
         val px = -uy
         val py = ux
 
-        val recoil = if (cannon.reloadRemaining > 0f) {
-            (cannon.reloadRemaining / Tuning.CANNON_RELOAD_SECONDS).coerceIn(0f, 1f) * 4.5f
-        } else {
-            0f
-        }
+        // Snappy 0.22s quadratic recoil kickback on fire (damped under reducedMotion).
+        val rk = (cannon.recoilTimer / Tuning.CANNON_RECOIL_SECONDS).coerceIn(0f, 1f)
+        val recoil = rk * rk * (if (reducedMotion) 2.5f else 8.0f)
         val bStartX = cx - ux * (4.0f + recoil)
         val bStartY = cy + 4.0f - uy * (4.0f + recoil)
         val bEndX = cx + ux * (17.5f - recoil)
@@ -1483,6 +1526,7 @@ internal class IsoHarborWorldRenderer {
         grid: HarborGrid,
         gridX: Float,
         gridY: Float,
+        reducedMotion: Boolean,
     ) {
         for (i in vfxPool.indices) {
             val vfx = vfxPool[i]
@@ -1494,12 +1538,54 @@ internal class IsoHarborWorldRenderer {
             val sy = HarborProjection.playfieldToScreenY(vfx.x, vfx.y, z + 4f, gridY)
 
             when (vfx.kind) {
+                VfxKind.MUZZLE_FLASH -> {
+                    val my = HarborProjection.playfieldToScreenY(
+                        vfx.x,
+                        vfx.y,
+                        z + HarborProjection.CANNON_PEDESTAL_HEIGHT + 8f,
+                        gridY,
+                    )
+                    val smokeRad = (6f + u * 11f)
+                    tmpColor.set(cottonWhite.r, cottonWhite.g, cottonWhite.b, fade * 0.68f)
+                    shapes.color = tmpColor
+                    shapes.circle(sx + 6f * u, my + 4f * u, smokeRad, 10)
+                    tmpColor.set(wall2BrassBright.r, wall2BrassBright.g, wall2BrassBright.b, fade * 0.92f)
+                    shapes.color = tmpColor
+                    shapes.circle(sx, my, (10.5f * fade).coerceAtLeast(2.0f), 10)
+                }
                 VfxKind.SHELL_SPLASH_WATER -> {
                     val rad = vfx.radius * (0.35f + 0.85f * u)
                     tmpColor.set(cottonWhite.r, cottonWhite.g, cottonWhite.b, fade * 0.85f)
                     shapes.color = tmpColor
                     drawIsoDiamond(shapes, sx, sy, rad * 0.9f, rad * 0.50f)
                     shapes.circle(sx, sy + u * 12f, (5.5f * fade).coerceAtLeast(1.2f), 10)
+                }
+                VfxKind.WALL_BREACHED -> {
+                    val rad = vfx.radius * (0.45f + 0.75f * u)
+                    tmpColor.set(breachArrow.r, breachArrow.g, breachArrow.b, fade * 0.70f)
+                    shapes.color = tmpColor
+                    drawIsoDiamondOutline(shapes, sx, sy + 6f, rad * 0.85f, rad * 0.52f, 2.4f)
+                    tmpColor.set(wall1Top.r, wall1Top.g, wall1Top.b, fade * 0.85f)
+                    shapes.color = tmpColor
+                    if (reducedMotion) {
+                        shapes.circle(sx, sy + 8f, 6.0f * fade + 1.5f, 10)
+                    } else {
+                        val spread = 5f + u * 18f
+                        val lift = 10f * u * (1f - u) * 4f + 6f
+                        shapes.circle(sx - spread, sy + lift, 3.2f * fade + 1f, 6)
+                        shapes.circle(sx + spread * 0.9f, sy + lift * 0.85f, 2.8f * fade + 1f, 6)
+                        shapes.color = wall1TimberCap
+                        shapes.circle(sx + spread * 0.3f, sy + lift + 5f, 3.0f * fade + 1f, 6)
+                        shapes.circle(sx - spread * 0.4f, sy + lift * 0.6f, 2.6f * fade + 1f, 6)
+                    }
+                }
+                VfxKind.WALL_DAMAGED -> {
+                    // Brass 2-HP wall deflection glint & armor ring.
+                    val rad = vfx.radius * (0.40f + 0.70f * u)
+                    tmpColor.set(wall2BrassBright.r, wall2BrassBright.g, wall2BrassBright.b, fade * 0.92f)
+                    shapes.color = tmpColor
+                    drawIsoDiamondOutline(shapes, sx, sy + 12f, rad * 0.85f, rad * 0.52f, 2.6f)
+                    shapes.circle(sx, sy + 14f, (6.5f * fade).coerceAtLeast(1.8f), 10)
                 }
                 VfxKind.POWDER_CHAIN_BLAST,
                 VfxKind.SAPPER_BLAST,
@@ -1514,10 +1600,14 @@ internal class IsoHarborWorldRenderer {
                     shapes.circle(sx, sy + u * 8f, rad * 0.30f, 12)
                 }
                 VfxKind.COURTYARD_SEALED -> {
-                    val rad = vfx.radius * (0.4f + 0.7f * u)
-                    tmpColor.set(0.31f, 0.82f, 0.77f, fade * 0.45f)
+                    val rad = vfx.radius * (0.4f + 0.75f * u)
+                    val fillAlpha = if (reducedMotion) fade * 0.25f else fade * 0.42f
+                    tmpColor.set(0.31f, 0.82f, 0.77f, fillAlpha)
                     shapes.color = tmpColor
                     drawIsoDiamond(shapes, sx, sy, rad * 0.9f, rad * 0.55f)
+                    tmpColor.set(0.31f, 0.82f, 0.77f, fade * (if (reducedMotion) 0.55f else 0.92f))
+                    shapes.color = tmpColor
+                    drawIsoDiamondOutline(shapes, sx, sy + 2f, rad * 0.96f, rad * 0.59f, 2.4f)
                 }
                 else -> {
                     val rad = vfx.radius * (0.3f + 0.6f * u)

@@ -81,8 +81,6 @@ class HarborBallistics {
         val dx = targetX - cannon.centerX
         val dy = targetY - cannon.centerY
         val dist = hypot(dx, dy).coerceAtLeast(1f)
-        cannon.aimAngleRad = atan2(dy, dx)
-        cannon.reloadRemaining = Tuning.CANNON_RELOAD_SECONDS
 
         val duration = computePlayerFlightDuration(dist)
         val apex = computeApexHeight(dist)
@@ -105,6 +103,10 @@ class HarborBallistics {
             targetWallRow = -1,
         )
         if (!launched) return false
+        cannon.aimAngleRad = atan2(dy, dx)
+        cannon.reloadRemaining = Tuning.CANNON_RELOAD_SECONDS
+        cannon.recoilTimer = Tuning.CANNON_RECOIL_SECONDS
+        cannon.readyFlashTimer = 0f
         cannon.activeShellCount = 1
         state.audioCues.add(SimAudioCue(SimAudioEvent.CANNON_FIRE, Side.PLAYER, cannon.centerX))
         state.vfxEvents.add(
@@ -274,14 +276,47 @@ class HarborBallistics {
             ship.alive = false
             state.shipsSunkTotal++
             state.score += ship.kind.scoreValue
+            applyShipSinkFeedback(state, ship)
             state.audioCues.add(SimAudioCue(SimAudioEvent.SHIELD_BREAK, Side.PLAYER, ship.x))
             state.vfxEvents.add(
                 VfxEvent(VfxKind.SHIP_SUNK, ship.x, ship.y, ship.width * 0.55f, Tuning.RIVAL_FACTION_HEX),
             )
+            if (ship.kind == ShipKind.IRONCLAD_MORTAR_BARGE) {
+                tryAwardCombatBrassWall(state, ship.x, ship.y)
+            }
             if (ship.kind == ShipKind.POWDER_FIRE_SHIP && !ship.beached) {
                 detonatePowderChain(state, ship.x, ship.y)
             }
         }
+    }
+
+    private fun applyShipSinkFeedback(state: HarborState, ship: ShipEntity) {
+        when (ship.kind) {
+            ShipKind.IRONCLAD_MORTAR_BARGE -> {
+                state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_HEAVY_SINK_SECONDS)
+                state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_IRONCLAD_SINK)
+            }
+            ShipKind.BRASS_BRIGANTINE -> {
+                state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_SHIP_SINK_SECONDS)
+                state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_BRIG_SINK)
+            }
+            else -> {
+                state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_SLOOP_SINK)
+            }
+        }
+    }
+
+    private fun tryAwardCombatBrassWall(state: HarborState, x: Float, y: Float) {
+        if (state.wave < Tuning.BRASS_REWARD_MIN_WAVE) return
+        if (state.combatBrassAwardedThisWave) return
+        if (state.earnedBrassWallCharges >= Tuning.MAX_EARNED_BRASS_CHARGES) return
+        state.combatBrassAwardedThisWave = true
+        state.earnedBrassWallCharges++
+        state.brassWallsEarnedTotal++
+        state.audioCues.add(SimAudioCue(SimAudioEvent.BRASS_REWARD_EARNED, Side.PLAYER, x))
+        state.vfxEvents.add(
+            VfxEvent(VfxKind.COURTYARD_SEALED, x, y, 52f, Tuning.BRASS_ACCENT_HEX),
+        )
     }
 
     /**
@@ -302,8 +337,9 @@ class HarborBallistics {
 
             state.powderChainsTriggered++
             state.score += Tuning.SCORE_POWDER_CHAIN_BONUS
-            state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_SECONDS)
-            state.screenShake = maxOf(state.screenShake, 10f)
+            state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_HEAVY_SINK_SECONDS)
+            state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_POWDER_CHAIN)
+            tryAwardCombatBrassWall(state, cx, cy)
 
             state.audioCues.add(SimAudioCue(SimAudioEvent.SALVO_HORN, Side.PLAYER, cx))
             state.vfxEvents.add(
@@ -330,6 +366,9 @@ class HarborBallistics {
                         state.vfxEvents.add(
                             VfxEvent(VfxKind.SHIP_SUNK, other.x, other.y, other.width * 0.55f, Tuning.RIVAL_FACTION_HEX),
                         )
+                        if (other.kind == ShipKind.IRONCLAD_MORTAR_BARGE) {
+                            tryAwardCombatBrassWall(state, other.x, other.y)
+                        }
                         if (other.kind == ShipKind.POWDER_FIRE_SHIP && !other.beached && qTail < chainQueueX.size) {
                             chainQueueX[qTail] = other.x
                             chainQueueY[qTail] = other.y
@@ -381,7 +420,8 @@ class HarborBallistics {
             } else {
                 cell.clearWall()
                 enclosureSystem.updateWallMasks(state.grid)
-                state.screenShake = maxOf(state.screenShake, 5.5f)
+                state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_BREACH_SECONDS)
+                state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_WALL_BREACH)
                 state.audioCues.add(SimAudioCue(SimAudioEvent.BREACH_ALARM, Side.ENEMY, cx))
                 state.vfxEvents.add(
                     VfxEvent(VfxKind.WALL_BREACHED, cx, cy, 26f, Tuning.RIVAL_FACTION_HEX),
@@ -400,15 +440,42 @@ class HarborBallistics {
             )
         }
 
-        // Ironclad Mortar Barge Siege Bomb leaves a Scorch Crater on breached/open land tiles.
+        // Ironclad Mortar Barge Siege Bomb leaves a Scorch Crater on breached/open inland tiles
+        // (never on the 8-way cliff rim bordering water or wedged against un-enclosed Keep masonry,
+        // preventing unsealable geometric pinch RNG while keeping fair detour craters on walls).
         if (shell.leavesCrater &&
             cell.isLand &&
             !cell.hasIntactWall &&
             cell.keepId < 0 &&
-            cell.cannonId < 0
+            cell.cannonId < 0 &&
+            !isCraterPinchTile(state, col, row)
         ) {
             cell.craterWavesRemaining = Tuning.CRATER_DURATION_WAVES
         }
+    }
+
+    private fun isCraterPinchTile(state: HarborState, col: Int, row: Int): Boolean {
+        val grid = state.grid
+        for (dr in -1..1) {
+            for (dc in -1..1) {
+                if (dc == 0 && dr == 0) continue
+                val neighbor = grid.cellOrNull(col + dc, row + dr) ?: continue
+                if (neighbor.isWater) return true
+                if (neighbor.keepId >= 0) {
+                    val keep = findKeepById(state, neighbor.keepId)
+                    if (keep != null && !keep.isEnclosed) return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun findKeepById(state: HarborState, keepId: Int): KeepEntity? {
+        for (i in state.keeps.indices) {
+            val k = state.keeps[i]
+            if (k.id == keepId) return k
+        }
+        return null
     }
 
     private fun acquireAndLaunchShell(

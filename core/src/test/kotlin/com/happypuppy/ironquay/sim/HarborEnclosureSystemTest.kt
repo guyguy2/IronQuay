@@ -159,4 +159,28 @@ class HarborEnclosureSystemTest {
         assertTrue("Scorch Crater breach must still surface buildable detour hints", hints.isNotEmpty())
         assertTrue("Every breach hint must be buildable for wall", hints.all { grid.cell(it.col, it.row).isBuildableForWall() })
     }
+
+    @Test
+    fun multiCraterWideBreachStillSurfacesBuildableBreachHints() {
+        val (grid, keeps) = setupMap0()
+        val enclosure = HarborEnclosureSystem()
+        val centralKeep = keeps[1]
+        centralKeep.isHomeKeep = true
+
+        HarborMapCatalog.stampStarterWallRing(grid, centralKeep.spec)
+        // Simulate a 2x2 Fire-Ship crater wiping out the east wall + adjacent land cells.
+        for (c in 10..11) {
+            for (r in 6..7) {
+                grid.cell(c, r).clearWall()
+                grid.cell(c, r).craterWavesRemaining = 1
+            }
+        }
+        enclosure.updateWallMasks(grid)
+
+        val hints = mutableListOf<GridCoord>()
+        val res = enclosure.evaluateEnclosures(grid, keeps, emptyList(), breachHintsOut = hints)
+        assertEquals(0, res.enclosedKeepCount)
+        assertTrue("Wide 2x2 crater breach must still surface buildable detour hints", hints.isNotEmpty())
+        assertTrue("Every breach hint must be buildable", hints.all { grid.cell(it.col, it.row).isBuildableForWall() })
+    }
 }

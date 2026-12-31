@@ -57,6 +57,14 @@ class HarborMapCatalogTest {
                     assertTrue("Map ${map.id} ${keepSpec.name} west ring ($c0,$r) buildable", grid.cell(c0, r).isBuildableForWall())
                     assertTrue("Map ${map.id} ${keepSpec.name} east ring ($c1,$r) buildable", grid.cell(c1, r).isBuildableForWall())
                 }
+                // Guarantee >= 1 seaward buildable land column outside the east wall on every ring row
+                // so a single Ironclad Scorch Crater can never make a starter Keep unsealable.
+                for (r in r0..r1) {
+                    assertTrue(
+                        "Map ${map.id} ${keepSpec.name} row $r must have >= 1 land detour tile east of ring col $c1",
+                        map.landMaxColByRow[r] >= c1 + 1,
+                    )
+                }
 
                 HarborMapCatalog.stampStarterWallRing(grid, keepSpec)
                 assertEquals(WallMaterial.TIMBER_1HP, grid.cell(c0, r0).wallMaterial)

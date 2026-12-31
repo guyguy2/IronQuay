@@ -472,6 +472,32 @@ class HarborEnclosureSystem {
             }
         }
 
+        // Fallback for wide multi-crater breaches or diagonal exit paths around the Home Keep
+        // where no cell along the shortest exit path is cardinally adjacent to an intact wall:
+        // still surface buildable on-path / crater-adjacent cells so breach arrows never vanish.
+        if (candCount == 0 && exitIdx >= 0 && focusKeep.isHomeKeep) {
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    val idx = r * cols + c
+                    if (!breachOnPath[idx]) continue
+                    val cell = grid.cells[idx]
+                    if (!cell.isOutside || !cell.isBuildableForWall()) continue
+
+                    var adjWalls8 = 0
+                    for (d in 0 until 8) {
+                        val nc = c + DX_8[d]
+                        val nr = r + DY_8[d]
+                        if (grid.inBounds(nc, nr) && grid.cell(nc, nr).hasIntactWall) {
+                            adjWalls8++
+                        }
+                    }
+                    val distKeep = abs(c - keepCenterC) + abs(r - keepCenterR)
+                    breachScoreBuf[idx] = 16 + adjWalls8 * 5 - distKeep.toInt()
+                    breachCandIdxBuf[candCount++] = idx
+                }
+            }
+        }
+
         val limit = minOf(candCount, Tuning.MAX_BREACH_HINTS)
         for (pick in 0 until limit) {
             var bestPos = pick

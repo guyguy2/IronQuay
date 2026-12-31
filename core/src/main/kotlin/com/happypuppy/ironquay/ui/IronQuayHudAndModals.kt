@@ -15,8 +15,10 @@ import com.happypuppy.ironquay.sim.IronQuaySettings
 import com.happypuppy.ironquay.sim.PolyominoBag
 import com.happypuppy.ironquay.sim.PolyominoKind
 import com.happypuppy.ironquay.sim.PolyominoPiece
+import com.happypuppy.ironquay.sim.Tuning
 import com.happypuppy.ironquay.sim.WallMaterial
 import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Allocation-free renderer for Iron Quay's focused Title screen, 56u Top HUD Bar with
@@ -60,6 +62,7 @@ class IronQuayHudAndModals {
         isNewBestRun: Boolean,
         bridge: PlatformBridge,
         logoTexture: Texture?,
+        reducedMotion: Boolean = false,
     ) {
         val settings = saveData.settings
         val phase = state.phase
@@ -87,6 +90,7 @@ class IronQuayHudAndModals {
                 state = state,
                 settings = settings,
                 pressedControlId = pressedControlId,
+                reducedMotion = reducedMotion,
             )
             renderContextualDock(
                 shapes = shapes,
@@ -363,13 +367,20 @@ class IronQuayHudAndModals {
         state: HarborState,
         settings: IronQuaySettings,
         pressedControlId: UiControlId?,
+        reducedMotion: Boolean,
     ) {
         val muted = !settings.sfxEnabled && !settings.musicEnabled && !settings.voiceEnabled
         val theme = HarborThemeGdxPalette.active
         vl.computeTopBarHudPills()
 
         val timerUrgent = (state.phase == HarborPhase.REPAIR || state.phase == HarborPhase.ARM) &&
-            state.phaseTimer in 0.01f..5.0f
+            state.phaseTimer in 0.01f..Tuning.COUNTDOWN_URGENCY_SECONDS
+        val timerFrac = if (timerUrgent && !reducedMotion) {
+            (state.phaseTimer - floor(state.phaseTimer.toDouble()).toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val timerPulse = timerFrac * timerFrac
         val zeroCastlesDanger = state.phase == HarborPhase.REPAIR && state.enclosedKeepCount <= 0
 
         IronQuayUiPrimitives.enableAlphaBlend()
@@ -409,12 +420,22 @@ class IronQuayHudAndModals {
         IronQuayIcons.drawChevronRight(shapes, c1x, strip.centerY, theme.hudBorder, 0.85f)
         IronQuayIcons.drawChevronRight(shapes, c2x, strip.centerY, theme.hudBorder, 0.85f)
 
-        // Pill 3: Phase + Timer.
+        // Pill 3: Phase + Timer (pulses rhythmically on each <= 5s tick unless reducedMotion is enabled).
+        val timerBorderColor = when {
+            timerUrgent && !reducedMotion && timerPulse > 0.35f -> brassBright
+            timerUrgent -> IronQuayUiPalette.ACCENT_DANGER
+            else -> theme.hudBorder
+        }
+        val timerBorderWidth = when {
+            timerUrgent && reducedMotion -> 2.4f
+            timerUrgent -> 1.8f + timerPulse * 1.8f
+            else -> 1.5f
+        }
         IronQuayUiPrimitives.drawBorderedRect(
             shapes, vl.hudTimerPillRect.x, vl.hudTimerPillRect.y, vl.hudTimerPillRect.w, vl.hudTimerPillRect.h, 10f,
             fill = if (timerUrgent) IronQuayUiPalette.ACTION_DANGER_BG else theme.hudCardRow,
-            border = if (timerUrgent) IronQuayUiPalette.ACCENT_DANGER else theme.hudBorder,
-            borderWidth = 1.5f,
+            border = timerBorderColor,
+            borderWidth = timerBorderWidth,
         )
 
         // Pill 4: Enclosed Castles.
@@ -571,15 +592,33 @@ class IronQuayHudAndModals {
         when (phase) {
             HarborPhase.REPAIR -> {
                 val preview = vl.dockPreviewRect
+                val isBrassPiece = state.activePiece?.material == WallMaterial.BRASS_2HP
                 IronQuayUiPrimitives.drawBorderedRect(
                     shapes, preview.x, preview.y, preview.w, preview.h,
                     radius = 8f,
                     fill = theme.hudCardRow,
-                    border = theme.hudBorderSubtle,
-                    borderWidth = 1.5f,
+                    border = if (isBrassPiece) brassBright else theme.hudBorderSubtle,
+                    borderWidth = if (isBrassPiece) 2.2f else 1.5f,
                 )
                 state.activePiece?.let { piece ->
                     drawPolyominoMiniPreview(shapes, theme, preview, piece)
+                }
+
+                // Read-only status pill below SKIP (gridY + 8..66): earned Brass 2-HP badge or expand hint.
+                val showBrassStatus = isBrassPiece || state.earnedBrassWallCharges > 0
+                val showExpandHint = !showBrassStatus &&
+                    state.enclosedKeepCount > 0 &&
+                    !state.hasOpenCannonPad &&
+                    state.aliveCannonCount() < Tuning.MAX_CANNONS
+                if (showBrassStatus || showExpandHint) {
+                    subPillRect.set(dock.x + 8f, dock.y + 8f, dock.w - 16f, 56f)
+                    IronQuayUiPrimitives.drawBorderedRect(
+                        shapes, subPillRect.x, subPillRect.y, subPillRect.w, subPillRect.h,
+                        radius = 8f,
+                        fill = theme.hudCardRow,
+                        border = if (showBrassStatus) theme.hudBorder else theme.hudBorderSubtle,
+                        borderWidth = if (showBrassStatus) 1.8f else 1.4f,
+                    )
                 }
             }
 
@@ -634,13 +673,49 @@ class IronQuayHudAndModals {
             HarborPhase.REPAIR -> {
                 val preview = vl.dockPreviewRect
                 val piece = state.activePiece
+                val isBrassPiece = piece?.material == WallMaterial.BRASS_2HP
                 val label = if (piece == null) "EMPTY" else PIECE_NAMES_UPPER[piece.kind.ordinal]
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, label,
                     preview.centerX, preview.y + 13f,
                     IronQuayTypography.BADGE * 0.85f * fontScaleFactor,
-                    theme.textSecondary,
+                    if (isBrassPiece) theme.hudSecondaryAccent else theme.textSecondary,
                 )
+
+                val showBrassStatus = isBrassPiece || state.earnedBrassWallCharges > 0
+                val showExpandHint = !showBrassStatus &&
+                    state.enclosedKeepCount > 0 &&
+                    !state.hasOpenCannonPad &&
+                    state.aliveCannonCount() < Tuning.MAX_CANNONS
+                if (showBrassStatus) {
+                    IronQuayUiPrimitives.drawCenteredText(
+                        batch, font, layout, "BRASS 2HP",
+                        dock.centerX, dock.y + 46f,
+                        IronQuayTypography.BADGE * 0.86f * fontScaleFactor,
+                        theme.hudSecondaryAccent,
+                    )
+                    sbAux.setLength(0)
+                    sbAux.append("READY x").append(state.earnedBrassWallCharges.coerceAtLeast(1))
+                    IronQuayUiPrimitives.drawCenteredText(
+                        batch, font, layout, sbAux,
+                        dock.centerX, dock.y + 24f,
+                        IronQuayTypography.BADGE * 0.80f * fontScaleFactor,
+                        theme.textPrimary,
+                    )
+                } else if (showExpandHint) {
+                    IronQuayUiPrimitives.drawCenteredText(
+                        batch, font, layout, "EXPAND",
+                        dock.centerX, dock.y + 46f,
+                        IronQuayTypography.BADGE * 0.82f * fontScaleFactor,
+                        theme.hudAccent,
+                    )
+                    IronQuayUiPrimitives.drawCenteredText(
+                        batch, font, layout, "FOR +1 GUN",
+                        dock.centerX, dock.y + 24f,
+                        IronQuayTypography.BADGE * 0.78f * fontScaleFactor,
+                        theme.textSecondary,
+                    )
+                }
             }
 
             HarborPhase.ARM -> {
@@ -889,6 +964,7 @@ class IronQuayHudAndModals {
         isNewBestRun: Boolean,
         bridge: PlatformBridge,
         logoTexture: Texture?,
+        reducedMotion: Boolean = false,
     ) {
         val card = vl.modalCardRectFor(modal)
         val borderColor = when (modal) {

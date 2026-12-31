@@ -31,6 +31,8 @@ class NavalFleetSystem(
     private var waveElapsed: Float = 0f
     private var nextShipId: Int = 1
     private var nextSapperId: Int = 1
+    // Zero-allocation scratch buffer `[col, row]` for seaward wall targeting.
+    private val wallTargetBuf = IntArray(2)
 
     val remainingScheduledSpawns: Int
         get() = (spawnSchedule.size - nextSpawnIndex).coerceAtLeast(0)
@@ -47,10 +49,11 @@ class NavalFleetSystem(
     }
 
     /**
-     * Populates the escalating 5-wave naval fleet schedule:
-     * - Wave 1: Coral Sloop + Brass Brigantine
+     * Populates the escalating 5-wave naval fleet formation schedule:
+     * - Wave 1: Coral Sloop opening pincer + Brass Brigantine escort (creates real 1-HP breach tension)
      * - Wave 2: + Ironclad Mortar Barge + Corsair Landing Craft (Shore Sapper)
-     * - Wave 3+: + Powder Fire-Ship with escalating fleet pressure through Wave 5
+     * - Wave 3+: + Escorted Powder Fire-Ships arriving within `1-2` rows of cruisers for `96u`
+     *   Powder-Chain skill snipes, escalating smoothly to the Wave 5 climax armada.
      */
     fun beginWave(state: HarborState) {
         state.ships.clear()
@@ -59,20 +62,9 @@ class NavalFleetSystem(
         nextSpawnIndex = 0
         waveElapsed = 0f
 
-        val wave = state.wave
-        val battleDuration = Tuning.battleDuration(wave)
-        val spawnWindow = (battleDuration * 0.62f).coerceAtLeast(6f)
-
-        val roster = buildWaveRoster(wave)
-        val count = roster.size
-        for (i in 0 until count) {
-            val t = if (i == 0) {
-                0.35f
-            } else {
-                0.35f + (spawnWindow * i.toFloat() / count.toFloat())
-            }
-            val preferredRow = 2 + ((i * 4 + wave * 3) % (Tuning.GRID_ROWS - 4))
-            spawnSchedule.add(ScheduledSpawn(roster[i], t, preferredRow))
+        val formations = buildWaveSchedule(state.wave)
+        for (i in formations.indices) {
+            spawnSchedule.add(formations[i])
         }
     }
 
@@ -196,14 +188,13 @@ class NavalFleetSystem(
 
         ship.fireCooldown -= dt
         if (ship.fireCooldown <= 0f && ship.x < Tuning.PLAYFIELD_WIDTH - 24f) {
-            val target = findSeawardWallTarget(state, ship.y)
-            if (target != null) {
+            if (findSeawardWallTarget(state, ship.y, wallTargetBuf)) {
                 ballistics.fireEnemyShell(
                     state = state,
                     startX = ship.x,
                     startY = ship.y,
-                    targetCol = target.col,
-                    targetRow = target.row,
+                    targetCol = wallTargetBuf[0],
+                    targetRow = wallTargetBuf[1],
                     leavesCrater = false,
                     isSiegeBomb = false,
                 )
@@ -237,14 +228,13 @@ class NavalFleetSystem(
         if (ship.salvoPending > 0) {
             ship.salvoDelay -= dt
             if (ship.salvoDelay <= 0f) {
-                val target = findSeawardWallTarget(state, ship.y + if (ship.salvoPending == 1) 32f else -32f)
-                if (target != null) {
+                if (findSeawardWallTarget(state, ship.y + if (ship.salvoPending == 1) 32f else -32f, wallTargetBuf)) {
                     ballistics.fireEnemyShell(
                         state = state,
                         startX = ship.x,
                         startY = ship.y,
-                        targetCol = target.col,
-                        targetRow = target.row,
+                        targetCol = wallTargetBuf[0],
+                        targetRow = wallTargetBuf[1],
                         leavesCrater = false,
                         isSiegeBomb = false,
                     )
@@ -282,14 +272,13 @@ class NavalFleetSystem(
 
         ship.fireCooldown -= dt
         if (ship.fireCooldown <= 0f && ship.x < Tuning.PLAYFIELD_WIDTH - 24f) {
-            val target = findSeawardWallTarget(state, ship.y)
-            if (target != null) {
+            if (findSeawardWallTarget(state, ship.y, wallTargetBuf)) {
                 ballistics.fireEnemyShell(
                     state = state,
                     startX = ship.x,
                     startY = ship.y,
-                    targetCol = target.col,
-                    targetRow = target.row,
+                    targetCol = wallTargetBuf[0],
+                    targetRow = wallTargetBuf[1],
                     leavesCrater = true,
                     isSiegeBomb = true,
                 )
@@ -330,10 +319,9 @@ class NavalFleetSystem(
         if (ship.targetWallCol < 0 || !state.grid.inBounds(ship.targetWallCol, ship.targetWallRow) ||
             !state.grid.cell(ship.targetWallCol, ship.targetWallRow).hasIntactWall
         ) {
-            val target = findSeawardWallTarget(state, ship.y)
-            if (target != null) {
-                ship.targetWallCol = target.col
-                ship.targetWallRow = target.row
+            if (findSeawardWallTarget(state, ship.y, wallTargetBuf)) {
+                ship.targetWallCol = wallTargetBuf[0]
+                ship.targetWallRow = wallTargetBuf[1]
             } else {
                 val row = state.grid.worldToRow(ship.y).coerceIn(1, state.grid.rows - 2)
                 ship.targetWallCol = findShoreCol(state.grid, row)
@@ -397,7 +385,8 @@ class NavalFleetSystem(
 
         val cx = grid.colToCenterX(baseCol.coerceIn(0, grid.cols - 1))
         val cy = grid.rowToCenterY(baseRow.coerceIn(0, grid.rows - 1))
-        state.screenShake = maxOf(state.screenShake, 9f)
+        state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_HEAVY_SINK_SECONDS)
+        state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_FIRE_SHIP_BLAST)
         state.audioCues.add(SimAudioCue(SimAudioEvent.BREACH_ALARM, Side.ENEMY, cx))
         state.vfxEvents.add(
             VfxEvent(VfxKind.POWDER_CHAIN_BLAST, cx, cy, 48f, Tuning.RIVAL_FACTION_HEX),
@@ -416,7 +405,7 @@ class NavalFleetSystem(
                 c == null || !c.hasIntactWall
             }
             sapper.targetCannonId >= 0 -> {
-                val cannon = state.cannons.firstOrNull { it.id == sapper.targetCannonId }
+                val cannon = findCannonById(state, sapper.targetCannonId)
                 cannon == null || !cannon.alive
             }
             else -> true
@@ -435,8 +424,8 @@ class NavalFleetSystem(
             targetY = state.grid.rowToCenterY(sapper.targetRow)
             reachDist = 18f
         } else if (sapper.targetCannonId >= 0) {
-            val cannon = state.cannons.firstOrNull { it.id == sapper.targetCannonId && it.alive }
-            if (cannon == null) return
+            val cannon = findCannonById(state, sapper.targetCannonId)
+            if (cannon == null || !cannon.alive) return
             targetX = cannon.centerX
             targetY = cannon.centerY
             reachDist = 26f
@@ -477,11 +466,9 @@ class NavalFleetSystem(
                 breached++
             }
             if (breached < Tuning.SAPPER_BREACH_TILES) {
-                val dc4 = intArrayOf(0, 0, -1, 1)
-                val dr4 = intArrayOf(1, -1, 0, 0)
                 for (d in 0 until 4) {
-                    val nc = sapper.targetCol + dc4[d]
-                    val nr = sapper.targetRow + dr4[d]
+                    val nc = sapper.targetCol + DC4[d]
+                    val nr = sapper.targetRow + DR4[d]
                     val adj = grid.cellOrNull(nc, nr)
                     if (adj != null && adj.hasIntactWall) {
                         adj.clearWall()
@@ -491,8 +478,8 @@ class NavalFleetSystem(
             }
             enclosureSystem.updateWallMasks(grid)
         } else if (sapper.targetCannonId >= 0) {
-            val cannon = state.cannons.firstOrNull { it.id == sapper.targetCannonId && it.alive }
-            if (cannon != null) {
+            val cannon = findCannonById(state, sapper.targetCannonId)
+            if (cannon != null && cannon.alive) {
                 cannon.alive = false
                 cannon.active = false
                 for (dc in 0 until Tuning.CANNON_SIZE_TILES) {
@@ -505,7 +492,8 @@ class NavalFleetSystem(
             }
         }
 
-        state.screenShake = maxOf(state.screenShake, 7f)
+        state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_HEAVY_SINK_SECONDS)
+        state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_SAPPER_BLAST)
         state.audioCues.add(SimAudioCue(SimAudioEvent.BREACH_ALARM, Side.ENEMY, sapper.x))
         state.vfxEvents.add(
             VfxEvent(VfxKind.SAPPER_BLAST, sapper.x, sapper.y, 34f, Tuning.RIVAL_FACTION_HEX),
@@ -575,7 +563,15 @@ class NavalFleetSystem(
     private fun findShoreWorldX(grid: HarborGrid, row: Int): Float =
         (findShoreCol(grid, row) + 1) * Tuning.TILE_SIZE
 
-    private fun findSeawardWallTarget(state: HarborState, preferredY: Float): GridCoord? {
+    private fun findCannonById(state: HarborState, id: Int): CannonEntity? {
+        for (i in state.cannons.indices) {
+            val c = state.cannons[i]
+            if (c.id == id) return c
+        }
+        return null
+    }
+
+    private fun findSeawardWallTarget(state: HarborState, preferredY: Float, outColRow: IntArray): Boolean {
         val grid = state.grid
         var bestCol = -1
         var bestRow = -1
@@ -593,57 +589,89 @@ class NavalFleetSystem(
                 bestRow = cell.row
             }
         }
-        if (bestCol >= 0) return GridCoord(bestCol, bestRow)
+        if (bestCol >= 0) {
+            outColRow[0] = bestCol
+            outColRow[1] = bestRow
+            return true
+        }
 
-        val homeKeep = state.keeps.firstOrNull { it.isHomeKeep } ?: state.keeps.firstOrNull()
-        return if (homeKeep != null) GridCoord(homeKeep.col, homeKeep.row) else null
+        var fallbackKeep: KeepEntity? = null
+        for (i in state.keeps.indices) {
+            val k = state.keeps[i]
+            if (k.isHomeKeep) {
+                fallbackKeep = k
+                break
+            }
+            if (fallbackKeep == null) fallbackKeep = k
+        }
+        if (fallbackKeep != null) {
+            outColRow[0] = fallbackKeep.col
+            outColRow[1] = fallbackKeep.row
+            return true
+        }
+        return false
     }
 
     companion object {
-        fun buildWaveRoster(wave: Int): List<ShipKind> = when (wave) {
+        private val DC4 = intArrayOf(0, 0, -1, 1)
+        private val DR4 = intArrayOf(1, -1, 0, 0)
+
+        fun buildWaveSchedule(wave: Int): List<ScheduledSpawn> = when (wave) {
+            // Wave 1 (28s): Opening pincer creates real 1-HP breach pressure + Brigantine mid-wave.
             1 -> listOf(
-                ShipKind.CORAL_SLOOP,
-                ShipKind.CORAL_SLOOP,
-                ShipKind.BRASS_BRIGANTINE,
-                ShipKind.CORAL_SLOOP,
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 4),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.20f, 9),
+                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 7.50f, 6),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 8.60f, 10),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 14.50f, 3),
             )
+            // Wave 2 (32s): Introduces Ironclad Mortar Barge (crater) + Corsair Landing Craft (Sapper).
             2 -> listOf(
-                ShipKind.CORAL_SLOOP,
-                ShipKind.IRONCLAD_MORTAR_BARGE,
-                ShipKind.CORSAIR_LANDING_CRAFT,
-                ShipKind.BRASS_BRIGANTINE,
-                ShipKind.CORAL_SLOOP,
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 9),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.35f, 3),
+                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 6.80f, 6),
+                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 7.80f, 10),
+                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 14.20f, 4),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 15.60f, 8),
             )
+            // Wave 3 (35s): Escorted Powder Fire-Ship arrives alongside Ironclad for 96u Powder-Chain.
             3 -> listOf(
-                ShipKind.CORAL_SLOOP,
-                ShipKind.POWDER_FIRE_SHIP,
-                ShipKind.IRONCLAD_MORTAR_BARGE,
-                ShipKind.CORSAIR_LANDING_CRAFT,
-                ShipKind.BRASS_BRIGANTINE,
-                ShipKind.CORAL_SLOOP,
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 3),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.20f, 9),
+                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 6.50f, 6),
+                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 7.35f, 7),
+                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 13.50f, 10),
+                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 14.40f, 5),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 19.80f, 8),
             )
+            // Wave 4 (38s): Escalated two-salvo siege with dual escorted Fire-Ships & dual Landers.
             4 -> listOf(
-                ShipKind.CORAL_SLOOP,
-                ShipKind.POWDER_FIRE_SHIP,
-                ShipKind.IRONCLAD_MORTAR_BARGE,
-                ShipKind.CORSAIR_LANDING_CRAFT,
-                ShipKind.BRASS_BRIGANTINE,
-                ShipKind.POWDER_FIRE_SHIP,
-                ShipKind.IRONCLAD_MORTAR_BARGE,
-                ShipKind.CORSAIR_LANDING_CRAFT,
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 8),
+                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 1.10f, 3),
+                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 5.80f, 5),
+                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 6.50f, 6),
+                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 11.80f, 9),
+                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 12.60f, 10),
+                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 17.50f, 7),
+                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 18.20f, 6),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 19.50f, 4),
             )
+            // Wave 5 (40s): Climax armada leading into the 14s Final Seal Repair phase.
             else -> listOf(
-                ShipKind.CORAL_SLOOP,
-                ShipKind.POWDER_FIRE_SHIP,
-                ShipKind.IRONCLAD_MORTAR_BARGE,
-                ShipKind.CORSAIR_LANDING_CRAFT,
-                ShipKind.BRASS_BRIGANTINE,
-                ShipKind.POWDER_FIRE_SHIP,
-                ShipKind.CORSAIR_LANDING_CRAFT,
-                ShipKind.IRONCLAD_MORTAR_BARGE,
-                ShipKind.BRASS_BRIGANTINE,
-                ShipKind.POWDER_FIRE_SHIP,
+                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 0.35f, 5),
+                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 1.05f, 6),
+                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 5.50f, 9),
+                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 6.20f, 3),
+                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 10.80f, 4),
+                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 11.50f, 5),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 12.40f, 10),
+                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 17.20f, 7),
+                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 18.00f, 9),
+                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 22.40f, 7),
+                ScheduledSpawn(ShipKind.CORAL_SLOOP, 23.20f, 3),
             )
         }
+
+        fun buildWaveRoster(wave: Int): List<ShipKind> = buildWaveSchedule(wave).map { it.kind }
     }
 }
