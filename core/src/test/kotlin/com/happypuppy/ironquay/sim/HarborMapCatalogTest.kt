@@ -13,8 +13,37 @@ class HarborMapCatalogTest {
         val enclosure = HarborEnclosureSystem()
 
         for (map in HarborMapCatalog.maps) {
-            assertEquals("Map ${map.id} must define 14 rows", Tuning.GRID_ROWS, map.landMaxColByRow.size)
+            assertEquals("Map ${map.id} must define ${Tuning.GRID_ROWS} rows", Tuning.GRID_ROWS, map.landMaxColByRow.size)
             assertEquals("Map ${map.id} must define 3 Keeps", 3, map.keeps.size)
+
+            val totalLandTiles = map.landMaxColByRow.sumOf { it + 1 }
+            val landShare = totalLandTiles.toFloat() / Tuning.GRID_CELL_COUNT.toFloat()
+            assertTrue(
+                "Map ${map.id} must have >= 55% buildable land share (was ${landShare * 100f}%)",
+                landShare >= 0.55f,
+            )
+            for (r in map.landMaxColByRow.indices) {
+                val landCols = map.landMaxColByRow[r] + 1
+                val seaCols = Tuning.GRID_COLS - landCols
+                assertTrue("Map ${map.id} row $r must have >= 14 buildable land cols (was $landCols)", landCols >= 14)
+                assertTrue("Map ${map.id} row $r must preserve >= 10 sea cols for naval lanes (was $seaCols)", seaCols >= 10)
+            }
+
+            // Starter 6x6 rings across all 3 Keeps must be mutually disjoint so Keeps feel spacious.
+            for (i in map.keeps.indices) {
+                for (j in (i + 1) until map.keeps.size) {
+                    val a = map.keeps[i]
+                    val b = map.keeps[j]
+                    val colOverlap = a.starterRingCol <= b.starterRingCol + Tuning.STARTER_RING_SIZE_TILES - 1 &&
+                        b.starterRingCol <= a.starterRingCol + Tuning.STARTER_RING_SIZE_TILES - 1
+                    val rowOverlap = a.starterRingRow <= b.starterRingRow + Tuning.STARTER_RING_SIZE_TILES - 1 &&
+                        b.starterRingRow <= a.starterRingRow + Tuning.STARTER_RING_SIZE_TILES - 1
+                    assertFalse(
+                        "Map ${map.id} starter rings for ${a.name} and ${b.name} must not overlap",
+                        colOverlap && rowOverlap,
+                    )
+                }
+            }
 
             for (keepSpec in map.keeps) {
                 assertTrue(

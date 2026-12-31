@@ -418,20 +418,20 @@ class IronQuayInputControllerTest {
     fun armTapNearMiddleOfStarterCourtyardSnapsToNonStrandingPad() {
         val engine = IronQuayEngine(seed = 66L)
         engine.startMatch(mapIndex = 0, seed = 66L)
-        assertTrue(engine.selectHomeKeep(0)) // North Bluff interior cols 3..6, rows 8..11
+        assertTrue(engine.selectHomeKeep(0)) // North Bluff interior cols 3..6, rows 9..12
         val layout = createLayout()
         val settings = IronQuaySettings()
         val listener = RecordingListener()
         val controller = IronQuayInputController(listener)
 
-        // Tap directly over the stranding middle coordinate (4, 8) -> must snap to non-stranding pad!
-        val midX = HarborProjection.gridToScreenX(5.0f, 9.0f, layout.gridX)
-        val midY = HarborProjection.gridToScreenY(5.0f, 9.0f, HarborProjection.LAND_LEVEL_Z, layout.gridY)
+        // Tap directly over the stranding middle coordinate (4, 9) -> must snap to non-stranding pad!
+        val midX = HarborProjection.gridToScreenX(5.0f, 10.0f, layout.gridX)
+        val midY = HarborProjection.gridToScreenY(5.0f, 10.0f, HarborProjection.LAND_LEVEL_Z, layout.gridY)
         controller.touchDown(midX, midY, 0, engine, layout, settings, ActiveModal.NONE, false)
         controller.touchUp(midX, midY, 0, engine, layout, settings, ActiveModal.NONE, false)
         assertEquals(1, engine.state.aliveCannonCount())
         val placed = engine.state.cannons[0]
-        assertFalse("Must not snap onto stranding pad (4, 8)", placed.col == 4 && placed.row == 8)
+        assertFalse("Must not snap onto stranding pad (4, 9)", placed.col == 4 && placed.row == 9)
 
         // Remaining 2 starter cannons must still fit cleanly.
         val pads = mutableListOf<com.happypuppy.ironquay.sim.GridCoord>()
@@ -442,6 +442,43 @@ class IronQuayInputControllerTest {
         }
         assertEquals(HarborPhase.BATTLE, engine.state.phase)
         assertEquals(3, engine.state.aliveCannonCount())
+    }
+
+    @Test
+    fun singleTileTapPlaceHitsExactIntendedCellAcrossExpandedLandFootprint() {
+        val layout = createLayout()
+        val settings = IronQuaySettings(tapPlaceWalls = true)
+
+        for (mapIdx in 0 until com.happypuppy.ironquay.sim.HarborMapCatalog.MAP_COUNT) {
+            val engine = IronQuayEngine(seed = 88L + mapIdx)
+            engine.startMatch(mapIndex = mapIdx, seed = 88L + mapIdx)
+            assertTrue(engine.selectHomeKeep(0))
+            for (pad in engine.state.keeps[0].spec.starterCannonPads) {
+                assertTrue(engine.placeCannonAt(pad.col, pad.row))
+            }
+            repeat(3000) {
+                if (engine.state.phase == HarborPhase.BATTLE) engine.fixedStep()
+            }
+            assertEquals(HarborPhase.REPAIR, engine.state.phase)
+
+            val controller = IronQuayInputController(RecordingListener())
+            // Sample interior, coastal, and perimeter buildable land cells across the 27x15 map.
+            var tested = 0
+            for (r in 0 until Tuning.GRID_ROWS step 2) {
+                for (c in 0 until Tuning.GRID_COLS step 3) {
+                    if (!engine.state.grid.cell(c, r).isBuildableForWall()) continue
+                    engine.state.activePiece = PolyominoPiece(PolyominoKind.SINGLE_1X1, 0, WallMaterial.TIMBER_1HP)
+                    val tx = HarborProjection.gridToScreenX(c + 0.5f, r + 0.5f, layout.gridX)
+                    val ty = HarborProjection.gridToScreenY(c + 0.5f, r + 0.5f, HarborProjection.LAND_LEVEL_Z, layout.gridY)
+                    assertTrue("Buildable cell ($c,$r) on map $mapIdx must lie inside playfieldRect", layout.playfieldRect.contains(tx, ty))
+                    controller.touchDown(tx, ty, 0, engine, layout, settings, ActiveModal.NONE, false)
+                    controller.touchUp(tx, ty, 0, engine, layout, settings, ActiveModal.NONE, false)
+                    assertTrue("1x1 Tap-Place must place wall on exact cell ($c,$r) on map $mapIdx", engine.state.grid.cell(c, r).hasIntactWall)
+                    tested++
+                }
+            }
+            assertTrue("Expected >= 25 sampled buildable cells on map $mapIdx (tested $tested)", tested >= 25)
+        }
     }
 
     @Test

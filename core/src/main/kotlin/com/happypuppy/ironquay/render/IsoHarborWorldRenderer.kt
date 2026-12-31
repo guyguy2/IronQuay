@@ -238,7 +238,7 @@ internal class IsoHarborWorldRenderer {
                     closeGhost.anchorRow + bh * 0.5f,
                     HarborProjection.WALL_1HP_HEIGHT + 16f,
                     gridY,
-                ).coerceAtMost(gridY + Tuning.PLAYFIELD_HEIGHT - 12f)
+                ).coerceAtMost(gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT - 12f)
                 IronQuayUiPrimitives.drawBorderedRect(
                     shapes, cx - 26f, cy - 8f, 52f, 16f, 5f, theme.hudBg, theme.courtyardSealFlash, 1.5f,
                 )
@@ -271,7 +271,7 @@ internal class IsoHarborWorldRenderer {
                     closeGhost.anchorRow + bh * 0.5f,
                     HarborProjection.WALL_1HP_HEIGHT + 16f,
                     gridY,
-                ).coerceAtMost(gridY + Tuning.PLAYFIELD_HEIGHT - 12f)
+                ).coerceAtMost(gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT - 12f)
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, LABEL_SEALS, cx, cy, badgeScale, theme.courtyardSealFlash,
                 )
@@ -319,7 +319,13 @@ internal class IsoHarborWorldRenderer {
             for (j in -1..12) {
                 val sx = leftX + j * 96f + ((i and 1) * 44f) - drift
                 val sy = baseY + sin(waveT * 1.3f + i * 0.9f + j * 0.7f) * 2.2f
-                shapes.rectLine(sx, sy, sx + 22f, sy - 5.5f, 2.0f)
+                shapes.rectLine(
+                    sx,
+                    sy,
+                    sx + HarborProjection.EAST_UNIT_X * 22f,
+                    sy + HarborProjection.EAST_UNIT_Y * 22f,
+                    2.0f,
+                )
             }
         }
     }
@@ -481,7 +487,13 @@ internal class IsoHarborWorldRenderer {
             val cy = HarborProjection.gridToScreenY(c + 0.5f, r + 0.5f, z, gridY)
             tmpColor.set(theme.seaCrest.r, theme.seaCrest.g, theme.seaCrest.b, 0.34f * shimmer)
             shapes.color = tmpColor
-            shapes.rectLine(cx - 5.5f, cy + 1.4f, cx + 5.5f, cy - 1.4f, 1.5f)
+            shapes.rectLine(
+                cx - HarborProjection.EAST_UNIT_X * 5.6f,
+                cy - HarborProjection.EAST_UNIT_Y * 5.6f,
+                cx + HarborProjection.EAST_UNIT_X * 5.6f,
+                cy + HarborProjection.EAST_UNIT_Y * 5.6f,
+                1.5f,
+            )
         }
     }
 
@@ -1167,10 +1179,10 @@ internal class IsoHarborWorldRenderer {
             else -> 8.0f
         }
 
-        val ex = 0.968f
-        val ey = -0.246f
-        val nx = 0.605f
-        val ny = 0.796f
+        val ex = HarborProjection.EAST_UNIT_X
+        val ey = HarborProjection.EAST_UNIT_Y
+        val nx = HarborProjection.NORTH_UNIT_X
+        val ny = HarborProjection.NORTH_UNIT_Y
 
         tmpColor.set(theme.seaFoam.r, theme.seaFoam.g, theme.seaFoam.b, 0.62f)
         shapes.color = tmpColor

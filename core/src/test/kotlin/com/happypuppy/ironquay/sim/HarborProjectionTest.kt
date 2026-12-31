@@ -1,5 +1,6 @@
 package com.happypuppy.ironquay.sim
 
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,7 +8,7 @@ import org.junit.Test
 class HarborProjectionTest {
 
     @Test
-    fun gridToScreenAndScreenToGridRoundTripExactlyAcrossAll350CellsAndCorners() {
+    fun gridToScreenAndScreenToGridRoundTripExactlyAcrossAllCellsAndCorners() {
         val gridX = 16f
         val gridY = 18f
         val screenBuf = FloatArray(2)
@@ -44,7 +45,9 @@ class HarborProjectionTest {
             }
         }
 
-        val corners = arrayOf(0f to 0f, 25f to 0f, 0f to 14f, 25f to 14f)
+        val colsF = Tuning.GRID_COLS.toFloat()
+        val rowsF = Tuning.GRID_ROWS.toFloat()
+        val corners = arrayOf(0f to 0f, colsF to 0f, 0f to rowsF, colsF to rowsF)
         val elevations = floatArrayOf(HarborProjection.SEA_LEVEL_Z, 0f, HarborProjection.WALL_1HP_HEIGHT, HarborProjection.WALL_2HP_HEIGHT)
         for (elev in elevations) {
             for ((cf, rf) in corners) {
@@ -57,13 +60,15 @@ class HarborProjectionTest {
     }
 
     @Test
-    fun projectedHarborDioramaPlinthAndWallsFitCleanlyInside800x448Playfield() {
+    fun projectedHarborDioramaPlinthKeepsAndBadgesFitCleanlyInside800x448Playfield() {
         val gridX = 10f
         val gridY = 18f
-        val maxX = gridX + Tuning.PLAYFIELD_WIDTH
-        val maxY = gridY + Tuning.PLAYFIELD_HEIGHT
+        val maxX = gridX + Tuning.PLAYFIELD_SCREEN_WIDTH
+        val maxY = gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT
 
-        val corners = arrayOf(0f to 0f, 25f to 0f, 0f to 14f, 25f to 14f)
+        val colsF = Tuning.GRID_COLS.toFloat()
+        val rowsF = Tuning.GRID_ROWS.toFloat()
+        val corners = arrayOf(0f to 0f, colsF to 0f, 0f to rowsF, colsF to rowsF)
         val lowestZ = HarborProjection.SEA_LEVEL_Z - HarborProjection.WATER_PLINTH_DEPTH
         for ((cf, rf) in corners) {
             val sx = HarborProjection.gridToScreenX(cf, rf, gridX)
@@ -75,15 +80,38 @@ class HarborProjectionTest {
         }
 
         val keepPeakZ = HarborProjection.KEEP_TOWER_HEIGHT + HarborProjection.KEEP_ROOF_HEIGHT + 15f
+        val keepBadgeTopZ = HarborProjection.KEEP_TOWER_HEIGHT + HarborProjection.KEEP_ROOF_HEIGHT + 30f
         for (spec in HarborMapCatalog.maps) {
             for (keep in spec.keeps) {
                 val peakY = HarborProjection.gridToScreenY(keep.col + 1f, keep.row + 1f, keepPeakZ, gridY)
+                val badgeTopY = HarborProjection.gridToScreenY(keep.col + 1f, keep.row + 1f, keepBadgeTopZ, gridY)
                 assertTrue(
                     "Keep ${keep.name} on ${spec.id} peakY=$peakY exceeds playfield top $maxY",
                     peakY <= maxY,
                 )
+                assertTrue(
+                    "Keep ${keep.name} on ${spec.id} TAP KEEP badge top=$badgeTopY exceeds playfield top $maxY",
+                    badgeTopY <= maxY,
+                )
             }
         }
+    }
+
+    @Test
+    fun reclaimedMarginsPreserveGenerousTileTouchFootprintAndUnitBasisVectors() {
+        val playfieldArea = Tuning.PLAYFIELD_SCREEN_WIDTH * Tuning.PLAYFIELD_SCREEN_HEIGHT
+        val slabArea = Tuning.GRID_CELL_COUNT * HarborProjection.DET
+        val fillRatio = slabArea / playfieldArea
+        assertTrue("Expected slab fill >= 58% of 800x448u (was ${fillRatio * 100f}%)", fillRatio >= 0.58f)
+        assertTrue("Expected tile DET >= 520 u^2 (was ${HarborProjection.DET})", HarborProjection.DET >= 520f)
+
+        val eastLen = hypot(HarborProjection.EAST_X, HarborProjection.EAST_Y)
+        val northLen = hypot(HarborProjection.NORTH_X, HarborProjection.NORTH_Y)
+        val minPerp = minOf(HarborProjection.DET / eastLen, HarborProjection.DET / northLen)
+        assertTrue("Expected min tile perpendicular width >= 20.5u for 1x1 touch accuracy (was $minPerp)", minPerp >= 20.5f)
+
+        assertEquals(1f, hypot(HarborProjection.EAST_UNIT_X, HarborProjection.EAST_UNIT_Y), 1e-4f)
+        assertEquals(1f, hypot(HarborProjection.NORTH_UNIT_X, HarborProjection.NORTH_UNIT_Y), 1e-4f)
     }
 
     @Test
@@ -97,9 +125,9 @@ class HarborProjectionTest {
 
     @Test
     fun diagonalPainterBucketStrictlyOrdersAllNeighborsAround2x2Keep() {
-        val keepBucket = HarborProjection.painterBucket(3, 10)
+        val keepBucket = HarborProjection.painterBucket(3, 11)
 
-        val backNeighbors = listOf(3 to 12, 4 to 12, 2 to 11, 2 to 10)
+        val backNeighbors = listOf(3 to 13, 4 to 13, 2 to 12, 2 to 11)
         for ((c, r) in backNeighbors) {
             assertTrue(
                 "Back neighbor ($c,$r) bucket ${HarborProjection.painterBucket(c, r)} must be < $keepBucket",
@@ -107,7 +135,7 @@ class HarborProjectionTest {
             )
         }
 
-        val frontNeighbors = listOf(3 to 9, 4 to 9, 5 to 11, 5 to 10)
+        val frontNeighbors = listOf(3 to 10, 4 to 10, 5 to 12, 5 to 11)
         for ((c, r) in frontNeighbors) {
             assertTrue(
                 "Front neighbor ($c,$r) bucket ${HarborProjection.painterBucket(c, r)} must be > $keepBucket",

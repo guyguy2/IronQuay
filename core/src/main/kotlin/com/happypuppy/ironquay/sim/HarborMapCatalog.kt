@@ -7,63 +7,66 @@ package com.happypuppy.ironquay.sim
  * 2. Reef Crescent (`reef_crescent`)
  *
  * Every map guarantees:
- * - `25x14` grid (`cols 0..24`, `rows 0..13`), left-land / right-sea layout.
- * - 3 staggered `2x2` Keeps with `>= 2`-row north/south margins (`row in 2..10`, so `row+1 <= 11`).
+ * - `27x15` grid (`cols 0..26`, `rows 0..14`), expanded left-land (`14..17` buildable columns,
+ *   ~58-60% land share) / right-sea (`10..13` columns) layout.
+ * - 3 staggered `2x2` Keeps with `>= 2`-row north/south margins (`row in 2..11`, so `row+1 <= 12`).
  * - Each Keep occupies a corner quadrant of its `6x6` starter ring's `4x4` interior so `2x2` Keep
  *   + `3` `2x2` starter cannons fit cleanly with zero overlap and 100% on land.
- * - No Keep's `6x6` starter ring overlaps any other Keep.
+ * - All 3 Keeps' `6x6` starter rings are mutually disjoint and keep `>= 1` seaward detour column
+ *   of buildable land east of their east wall on every ring row.
  */
 object HarborMapCatalog {
 
     val maps: List<HarborMapSpec> = listOf(
-        // Map 0: Bay of Brass - Central headland jutting out between curving north & south bays.
+        // Map 0: Bay of Brass - Bold central headland jutting out between curving north & south bays.
         HarborMapSpec(
             index = 0,
             id = "bay_of_brass",
             displayName = "Bay of Brass",
             landMaxColByRow = intArrayOf(
-                10, // row 0
-                10, // row 1
-                10, // row 2
-                10, // row 3
-                11, // row 4
-                12, // row 5
-                12, // row 6
-                12, // row 7
-                12, // row 8
-                11, // row 9
-                11, // row 10 (keeps >= 1 seaward detour tile east of Central Headland ring col 10)
-                10, // row 11
-                10, // row 12
-                10, // row 13
+                13, // row 0  (14 land cols, 13 sea cols)
+                14, // row 1  (15 land cols, 12 sea cols)
+                14, // row 2
+                14, // row 3
+                15, // row 4
+                16, // row 5  (17 land cols, 10 sea cols - central headland)
+                16, // row 6
+                16, // row 7
+                16, // row 8
+                16, // row 9
+                15, // row 10 (keeps >= 1 seaward detour tile east of Central Headland ring col 14)
+                14, // row 11
+                14, // row 12
+                14, // row 13
+                13, // row 14
             ),
             keeps = listOf(
-                // North Bluff Keep: cols 3..4, rows 10..11 in ring cols 2..7, rows 7..12 (interior 3..6, 8..11)
+                // North Bluff Keep: cols 3..4, rows 11..12 in ring cols 2..7, rows 8..13 (interior 3..6, 9..12)
                 KeepSpec(
                     id = 0,
                     name = "North Bluff",
                     col = 3,
-                    row = 10,
+                    row = 11,
                     starterRingCol = 2,
-                    starterRingRow = 7,
+                    starterRingRow = 8,
                     starterCannonPads = listOf(
-                        GridCoord(5, 10),
-                        GridCoord(3, 8),
-                        GridCoord(5, 8),
+                        GridCoord(5, 11),
+                        GridCoord(3, 9),
+                        GridCoord(5, 9),
                     ),
                 ),
-                // Central Headland Keep: cols 8..9, rows 6..7 in ring cols 5..10, rows 5..10 (interior 6..9, 6..9)
+                // Central Headland Keep: cols 12..13, rows 6..7 in ring cols 9..14, rows 5..10 (interior 10..13, 6..9)
                 KeepSpec(
                     id = 1,
                     name = "Central Headland",
-                    col = 8,
+                    col = 12,
                     row = 6,
-                    starterRingCol = 5,
+                    starterRingCol = 9,
                     starterRingRow = 5,
                     starterCannonPads = listOf(
-                        GridCoord(6, 6),
-                        GridCoord(6, 8),
-                        GridCoord(8, 8),
+                        GridCoord(10, 6),
+                        GridCoord(10, 8),
+                        GridCoord(12, 8),
                     ),
                 ),
                 // South Bastion Keep: cols 3..4, rows 2..3 in ring cols 2..7, rows 1..6 (interior 3..6, 2..5)
@@ -83,40 +86,41 @@ object HarborMapCatalog {
             ),
         ),
 
-        // Map 1: Twin Headlands - Bold northern & southern promontories framing a recessed cove.
+        // Map 1: Twin Headlands - Bold northern & southern promontories framing a recessed central cove.
         HarborMapSpec(
             index = 1,
             id = "twin_headlands",
             displayName = "Twin Headlands",
             landMaxColByRow = intArrayOf(
-                10, // row 0
-                13, // row 1
-                13, // row 2
-                13, // row 3
-                12, // row 4
-                11, // row 5
-                11, // row 6
-                11, // row 7
-                11, // row 8
-                12, // row 9
-                13, // row 10
-                13, // row 11
-                13, // row 12
-                10, // row 13
+                14, // row 0
+                16, // row 1  (south promontory: 17 land cols, 10 sea cols)
+                16, // row 2
+                16, // row 3
+                16, // row 4
+                15, // row 5
+                14, // row 6  (recessed cove: 15 land cols, 12 sea cols)
+                14, // row 7
+                14, // row 8
+                15, // row 9
+                16, // row 10 (north promontory: 17 land cols, 10 sea cols)
+                16, // row 11
+                16, // row 12
+                16, // row 13
+                14, // row 14
             ),
             keeps = listOf(
-                // North Promontory Keep: cols 7..8, rows 10..11 in ring cols 4..9, rows 7..12 (interior 5..8, 8..11)
+                // North Promontory Keep: cols 11..12, rows 11..12 in ring cols 8..13, rows 8..13 (interior 9..12, 9..12)
                 KeepSpec(
                     id = 0,
                     name = "North Promontory",
-                    col = 7,
-                    row = 10,
-                    starterRingCol = 4,
-                    starterRingRow = 7,
+                    col = 11,
+                    row = 11,
+                    starterRingCol = 8,
+                    starterRingRow = 8,
                     starterCannonPads = listOf(
-                        GridCoord(5, 10),
-                        GridCoord(5, 8),
-                        GridCoord(7, 8),
+                        GridCoord(9, 11),
+                        GridCoord(9, 9),
+                        GridCoord(11, 9),
                     ),
                 ),
                 // Cove Watch Keep: cols 2..3, rows 5..6 in ring cols 1..6, rows 4..9 (interior 2..5, 5..8)
@@ -133,18 +137,18 @@ object HarborMapCatalog {
                         GridCoord(4, 7),
                     ),
                 ),
-                // South Promontory Keep: cols 7..8, rows 2..3 in ring cols 4..9, rows 1..6 (interior 5..8, 2..5)
+                // South Promontory Keep: cols 11..12, rows 2..3 in ring cols 8..13, rows 1..6 (interior 9..12, 2..5)
                 KeepSpec(
                     id = 2,
                     name = "South Promontory",
-                    col = 7,
+                    col = 11,
                     row = 2,
-                    starterRingCol = 4,
+                    starterRingCol = 8,
                     starterRingRow = 1,
                     starterCannonPads = listOf(
-                        GridCoord(5, 2),
-                        GridCoord(5, 4),
-                        GridCoord(7, 4),
+                        GridCoord(9, 2),
+                        GridCoord(9, 4),
+                        GridCoord(11, 4),
                     ),
                 ),
             ),
@@ -156,62 +160,63 @@ object HarborMapCatalog {
             id = "reef_crescent",
             displayName = "Reef Crescent",
             landMaxColByRow = intArrayOf(
-                10, // row 0
-                11, // row 1
-                11, // row 2
-                11, // row 3
-                12, // row 4
-                12, // row 5
-                12, // row 6
-                11, // row 7
-                11, // row 8 (keeps >= 1 seaward detour tile east of Crescent North ring col 10)
-                11, // row 9
-                12, // row 10
-                12, // row 11
-                12, // row 12
-                11, // row 13
+                13, // row 0
+                15, // row 1
+                15, // row 2
+                15, // row 3
+                16, // row 4  (mid-south spit: 17 land cols, 10 sea cols)
+                16, // row 5
+                16, // row 6
+                15, // row 7
+                14, // row 8  (crescent notch; keeps >= 1 detour tile east of Crescent North ring col 13)
+                14, // row 9
+                15, // row 10
+                16, // row 11 (north horn: 17 land cols, 10 sea cols)
+                16, // row 12
+                16, // row 13
+                14, // row 14
             ),
             keeps = listOf(
-                // Crescent North Keep: cols 8..9, rows 10..11 in ring cols 5..10, rows 7..12 (interior 6..9, 8..11)
+                // Crescent North Keep: cols 11..12, rows 11..12 in ring cols 8..13, rows 8..13 (interior 9..12, 9..12)
                 KeepSpec(
                     id = 0,
                     name = "Crescent North",
-                    col = 8,
-                    row = 10,
-                    starterRingCol = 5,
-                    starterRingRow = 7,
+                    col = 11,
+                    row = 11,
+                    starterRingCol = 8,
+                    starterRingRow = 8,
                     starterCannonPads = listOf(
-                        GridCoord(6, 10),
-                        GridCoord(6, 8),
-                        GridCoord(8, 8),
+                        GridCoord(9, 11),
+                        GridCoord(9, 9),
+                        GridCoord(11, 9),
                     ),
                 ),
-                // Harbor Ridge Keep: cols 3..4, rows 7..8 in ring cols 2..7, rows 4..9 (interior 3..6, 5..8)
+                // Harbor Ridge Keep: cols 2..3, rows 8..9 in ring cols 1..6, rows 5..10 (interior 2..5, 6..9)
                 KeepSpec(
                     id = 1,
                     name = "Harbor Ridge",
-                    col = 3,
-                    row = 7,
-                    starterRingCol = 2,
-                    starterRingRow = 4,
+                    col = 2,
+                    row = 8,
+                    starterRingCol = 1,
+                    starterRingRow = 5,
                     starterCannonPads = listOf(
-                        GridCoord(5, 7),
-                        GridCoord(3, 5),
-                        GridCoord(5, 5),
+                        GridCoord(4, 8),
+                        GridCoord(2, 6),
+                        GridCoord(4, 6),
                     ),
                 ),
-                // Reef South Keep: cols 7..8, rows 2..3 in ring cols 4..9, rows 1..6 (interior 5..8, 2..5)
+                // Reef South Keep: cols 10..11, rows 2..3 in ring cols 7..12, rows 1..6 (interior 8..11, 2..5)
                 KeepSpec(
                     id = 2,
                     name = "Reef South",
-                    col = 7,
+                    col = 10,
                     row = 2,
-                    starterRingCol = 4,
+                    starterRingCol = 7,
                     starterRingRow = 1,
                     starterCannonPads = listOf(
-                        GridCoord(5, 2),
-                        GridCoord(5, 4),
-                        GridCoord(7, 4),
+                        GridCoord(8, 2),
+                        GridCoord(8, 4),
+                        GridCoord(10, 4),
                     ),
                 ),
             ),

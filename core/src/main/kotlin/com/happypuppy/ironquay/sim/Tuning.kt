@@ -14,12 +14,14 @@ object Tuning {
     const val MAX_DT = 0.05f
     const val MAX_SUBSTEPS = 4
 
-    const val GRID_COLS = 25
-    const val GRID_ROWS = 14
-    const val GRID_CELL_COUNT = GRID_COLS * GRID_ROWS // 350
+    const val GRID_COLS = 27
+    const val GRID_ROWS = 15
+    const val GRID_CELL_COUNT = GRID_COLS * GRID_ROWS // 405
     const val TILE_SIZE = 32f
-    const val PLAYFIELD_WIDTH = GRID_COLS * TILE_SIZE // 800f
-    const val PLAYFIELD_HEIGHT = GRID_ROWS * TILE_SIZE // 448f
+    const val PLAYFIELD_WIDTH = GRID_COLS * TILE_SIZE // 864f (sim-space width)
+    const val PLAYFIELD_HEIGHT = GRID_ROWS * TILE_SIZE // 480f (sim-space height)
+    const val PLAYFIELD_SCREEN_WIDTH = 800f // Locked screen-space playfield frame width
+    const val PLAYFIELD_SCREEN_HEIGHT = 448f // Locked screen-space playfield frame height
     const val DOCK_WIDTH = 128f
     const val TOP_BAR_HEIGHT = 56f
 

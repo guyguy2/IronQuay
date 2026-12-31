@@ -35,7 +35,9 @@ class IronQuayEngineSoakTest {
         assertEquals(3, engine.state.activeCannonCount())
 
         // Breach a wall mid-Battle -> active cannons MUST stay operational throughout Battle!
-        engine.state.grid.cell(7, 9).clearWall()
+        val breachCol = keepSpec.starterRingCol + Tuning.STARTER_RING_SIZE_TILES - 1
+        val breachRow = keepSpec.starterRingRow + 2
+        engine.state.grid.cell(breachCol, breachRow).clearWall()
         assertEquals(3, engine.state.activeCannonCount())
         assertTrue("Active cannons must keep firing after mid-Battle wall breach", engine.fireAt(600f, 300f))
 
@@ -141,8 +143,11 @@ class IronQuayEngineSoakTest {
             assertTrue(engineLose.placeCannonAt(pad.col, pad.row))
         }
         engineLose.state.wave = Tuning.TOTAL_WAVES
+        val centralSpec = HarborMapCatalog.mapAt(0).keeps[1]
+        val breachCol = centralSpec.starterRingCol + Tuning.STARTER_RING_SIZE_TILES - 1
+        val breachRow = centralSpec.starterRingRow + 2
         // Breach starter wall right before Wave 5 battle ends.
-        engineLose.state.grid.cell(10, 7).clearWall()
+        engineLose.state.grid.cell(breachCol, breachRow).clearWall()
         engineLose.state.phaseTimer = 0.01f
         engineLose.fixedStep()
 
@@ -160,18 +165,18 @@ class IronQuayEngineSoakTest {
         val engineWin = IronQuayEngine(seed = 502L)
         engineWin.startMatch(mapIndex = 0, seed = 502L)
         assertTrue(engineWin.selectHomeKeep(1))
-        for (pad in HarborMapCatalog.mapAt(0).keeps[1].starterCannonPads) {
+        for (pad in centralSpec.starterCannonPads) {
             assertTrue(engineWin.placeCannonAt(pad.col, pad.row))
         }
         engineWin.state.wave = Tuning.TOTAL_WAVES
-        engineWin.state.grid.cell(10, 7).clearWall()
+        engineWin.state.grid.cell(breachCol, breachRow).clearWall()
         engineWin.state.phaseTimer = 0.01f
         engineWin.fixedStep()
         assertEquals(HarborPhase.REPAIR, engineWin.state.phase)
 
         // Plug the 1x1 breach manually.
         engineWin.state.activePiece = PolyominoPiece(PolyominoKind.SINGLE_1X1, 0, WallMaterial.TIMBER_1HP)
-        engineWin.moveGhostToCell(10, 7)
+        engineWin.moveGhostToCell(breachCol, breachRow)
         assertTrue(engineWin.placeCurrentPiece())
         assertEquals(1, engineWin.state.enclosedKeepCount)
 
@@ -342,14 +347,14 @@ class IronQuayEngineSoakTest {
             }
         }
 
-        // If a caller directly forces a stranding middle pad (4, 8) and then fills the only remaining pad,
+        // If a caller directly forces a stranding middle pad (4, 9) and then fills the only remaining pad,
         // ARM must exit cleanly once 0 valid pads remain instead of stranding the player!
         val stranded = IronQuayEngine(seed = 999L)
         stranded.startMatch(mapIndex = 0, seed = 999L)
-        assertTrue(stranded.selectHomeKeep(0)) // North Bluff interior cols 3..6, rows 8..11
-        assertTrue(stranded.placeCannonAt(4, 8)) // stranding middle pad
+        assertTrue(stranded.selectHomeKeep(0)) // North Bluff interior cols 3..6, rows 9..12
+        assertTrue(stranded.placeCannonAt(4, 9)) // stranding middle pad
         assertEquals(HarborPhase.ARM, stranded.state.phase)
-        assertTrue(stranded.placeCannonAt(5, 10)) // last remaining pad
+        assertTrue(stranded.placeCannonAt(5, 11)) // last remaining pad
         assertEquals("ARM must exit immediately when 0 valid pads remain", HarborPhase.BATTLE, stranded.state.phase)
         assertEquals(2, stranded.state.aliveCannonCount())
         assertEquals(0, stranded.state.pendingCannonsToPlace)

@@ -11,7 +11,7 @@ import kotlin.math.abs
  * - Outside BFS seeds all WATER cells and all non-wall outer border cells, traversing in **8-way**
  *   directions so diagonal-only wall corners ALWAYS leak outside (1:1 match with 4-bit cardinal
  *   wall continuity).
- * - Uses pre-allocated primitive buffers (`350` cells) for zero per-call heap allocations.
+ * - Uses pre-allocated primitive buffers (`405` cells) for zero per-call heap allocations.
  *
  * Zero `android.*` or `com.badlogic.gdx.*` imports.
  */
@@ -23,7 +23,7 @@ class HarborEnclosureSystem {
         val liveComponentCount: Int,
     )
 
-    // Reusable scratch buffers for zero-allocation evaluation on 25x14 = 350 cells.
+    // Reusable scratch buffers for zero-allocation evaluation on 27x15 = 405 cells.
     private val outsideVisited = BooleanArray(Tuning.GRID_CELL_COUNT)
     private val compVisited = BooleanArray(Tuning.GRID_CELL_COUNT)
     private val bfsQueue = IntArray(Tuning.GRID_CELL_COUNT)

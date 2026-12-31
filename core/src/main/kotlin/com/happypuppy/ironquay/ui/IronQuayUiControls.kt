@@ -125,8 +125,9 @@ class UiControlSpec(
 
 /**
  * Reusable, zero-allocation pure-Kotlin layout calculator for Iron Quay's fixed single-screen
- * 45-degree harbor (`25x14` grid at `32u` = `800x448u` + `128u` contextual dock + `56u` top HUD bar)
- * and all Title / Modal overlays across both `960x540` and wide notched (`1120x540`) viewports.
+ * 45-degree harbor (`27x15` oblique diorama fitted inside `800x448u` + `128u` contextual dock
+ * + `56u` top HUD bar) and all Title / Modal overlays across both `960x540` and wide notched
+ * (`1120x540`) viewports.
  *
  * Zero `android.*` or `com.badlogic.gdx.*` imports.
  */
@@ -284,27 +285,27 @@ class HarborViewportLayout {
         // Playfield vertical anchor: fixed 18u above bottomY so 18..466 clears both safeBottom<=18 and barY>=468.
         val minGridY = bottomY + BASE_GRID_Y
         val desiredGridY = if (safeBottom > BASE_GRID_Y) bottomY + safeBottom else minGridY
-        val maxGridY = (barY - Tuning.PLAYFIELD_HEIGHT).coerceAtLeast(bottomY)
+        val maxGridY = (barY - Tuning.PLAYFIELD_SCREEN_HEIGHT).coerceAtLeast(bottomY)
         gridY = desiredGridY.coerceAtMost(maxGridY)
 
         // Horizontal harbor centering with >=8u gap (12u on 960, 16u on wide screens).
         dockGap = when {
             safeWidth > Tuning.VIRTUAL_WIDTH + 16f -> DOCK_GAP_WIDE
-            safeWidth >= Tuning.PLAYFIELD_WIDTH + Tuning.DOCK_WIDTH + DOCK_GAP_STANDARD -> DOCK_GAP_STANDARD
+            safeWidth >= Tuning.PLAYFIELD_SCREEN_WIDTH + Tuning.DOCK_WIDTH + DOCK_GAP_STANDARD -> DOCK_GAP_STANDARD
             else -> Tuning.MIN_CONTROL_GAP
         }
-        val totalHarborW = Tuning.PLAYFIELD_WIDTH + dockGap + Tuning.DOCK_WIDTH
+        val totalHarborW = Tuning.PLAYFIELD_SCREEN_WIDTH + dockGap + Tuning.DOCK_WIDTH
         val harborStartX = safeLeftX + (safeWidth - totalHarborW) * 0.5f
         if (leftHandedDock) {
             dockX = harborStartX
             gridX = dockX + Tuning.DOCK_WIDTH + dockGap
         } else {
             gridX = harborStartX
-            dockX = gridX + Tuning.PLAYFIELD_WIDTH + dockGap
+            dockX = gridX + Tuning.PLAYFIELD_SCREEN_WIDTH + dockGap
         }
 
-        playfieldRect.set(gridX, gridY, Tuning.PLAYFIELD_WIDTH, Tuning.PLAYFIELD_HEIGHT)
-        dockRect.set(dockX, gridY, Tuning.DOCK_WIDTH, Tuning.PLAYFIELD_HEIGHT)
+        playfieldRect.set(gridX, gridY, Tuning.PLAYFIELD_SCREEN_WIDTH, Tuning.PLAYFIELD_SCREEN_HEIGHT)
+        dockRect.set(dockX, gridY, Tuning.DOCK_WIDTH, Tuning.PLAYFIELD_SCREEN_HEIGHT)
 
         recomputeTopBarControls()
         recomputeTitleControls()

@@ -54,8 +54,9 @@ class HarborBallisticsAndFleetTest {
         assertFalse(engine.fireAt(cannon.centerX + 20f, cannon.centerY))
 
         // Targeting an inland wall outside 48u is allowed and NEVER damages player walls (friendly fire OFF).
-        val wallCol = 5
-        val wallRow = 10
+        val keepSpec = engine.state.keeps[1].spec
+        val wallCol = keepSpec.starterRingCol
+        val wallRow = keepSpec.starterRingRow + Tuning.STARTER_RING_SIZE_TILES - 1
         assertTrue(engine.state.grid.cell(wallCol, wallRow).hasIntactWall)
         val wallX = engine.state.grid.colToCenterX(wallCol)
         val wallY = engine.state.grid.rowToCenterY(wallRow)
@@ -75,31 +76,34 @@ class HarborBallisticsAndFleetTest {
         engine.fleetSystem.reset(202L)
 
         // 1. Coral Sloop: 1 direct hit sinks it, and 1 enemy shot breaches 1-HP starter wall!
-        val wallCell = engine.state.grid.cell(10, 7)
+        val keepSpec = engine.state.keeps[1].spec
+        val eastWallCol = keepSpec.starterRingCol + Tuning.STARTER_RING_SIZE_TILES - 1
+        val midWallRow = keepSpec.starterRingRow + 2
+        val wallCell = engine.state.grid.cell(eastWallCol, midWallRow)
         assertTrue(wallCell.hasIntactWall)
         assertEquals(WallMaterial.TIMBER_1HP, wallCell.wallMaterial)
         assertEquals(1, wallCell.wallHp)
 
         engine.ballistics.fireEnemyShell(
             state = engine.state,
-            startX = 620f,
+            startX = 720f,
             startY = 240f,
-            targetCol = 10,
-            targetRow = 7,
+            targetCol = eastWallCol,
+            targetRow = midWallRow,
             leavesCrater = false,
             isSiegeBomb = false,
         )
         repeat(100) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
         assertFalse("Single enemy shell must breach 1-HP starter wall immediately", wallCell.hasIntactWall)
 
-        val sloop = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.CORAL_SLOOP, x = 580f, y = 220f)
+        val sloop = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.CORAL_SLOOP, x = 680f, y = 220f)
         assertTrue(engine.fireAt(sloop.x, sloop.y))
         repeat(90) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
         assertFalse("Coral Sloop sinks in 1 direct hit", sloop.alive)
 
         // 2. Brass Brigantine: survives 1 direct hit, sinks on 2nd; fires staggered 2-shell broadside.
         for (c in engine.state.cannons) c.reloadRemaining = 0f
-        val brig = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.BRASS_BRIGANTINE, x = 620f, y = 240f)
+        val brig = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.BRASS_BRIGANTINE, x = 720f, y = 240f)
         brig.fireCooldown = 0.05f
         repeat(40) { engine.fleetSystem.step(engine.state, engine.ballistics, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
         assertTrue(
@@ -116,7 +120,7 @@ class HarborBallisticsAndFleetTest {
         assertFalse("Brigantine sinks on 2nd direct hit", brig.alive)
 
         // 3. Ironclad Mortar Barge: 4 HP standard, Siege Bomb breaches 1-HP wall and leaves Scorch Crater.
-        val ironclad = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.IRONCLAD_MORTAR_BARGE, x = 660f, y = 240f)
+        val ironclad = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.IRONCLAD_MORTAR_BARGE, x = 740f, y = 240f)
         repeat(3) {
             engine.state.cannons.forEach { it.reloadRemaining = 0f }
             assertTrue(engine.fireAt(ironclad.x, ironclad.y))
@@ -128,14 +132,14 @@ class HarborBallisticsAndFleetTest {
         repeat(90) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
         assertFalse("Ironclad sinks on 4th direct hit", ironclad.alive)
 
-        val wallCell2 = engine.state.grid.cell(10, 8)
+        val wallCell2 = engine.state.grid.cell(eastWallCol, midWallRow + 1)
         assertTrue(wallCell2.hasIntactWall)
         engine.ballistics.fireEnemyShell(
             state = engine.state,
-            startX = 640f,
+            startX = 740f,
             startY = 260f,
-            targetCol = 10,
-            targetRow = 8,
+            targetCol = eastWallCol,
+            targetRow = midWallRow + 1,
             leavesCrater = true,
             isSiegeBomb = true,
         )
@@ -146,7 +150,7 @@ class HarborBallisticsAndFleetTest {
 
         // 4. Corsair Landing Craft beaches & spawns Shore Sapper that blasts a 2-tile wall breach!
         val wallsBefore = engine.state.grid.cells.count { it.hasIntactWall }
-        val craft = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.CORSAIR_LANDING_CRAFT, x = 440f, y = 210f)
+        val craft = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.CORSAIR_LANDING_CRAFT, x = 620f, y = 210f)
         repeat(240) {
             engine.fleetSystem.step(engine.state, engine.ballistics, engine.enclosureSystem, Tuning.FIXED_TIMESTEP)
         }
@@ -159,8 +163,8 @@ class HarborBallisticsAndFleetTest {
         // 5. Powder Fire-Ship: sinking at sea triggers 96u Powder-Chain explosion!
         engine.state.ships.clear()
         engine.state.cannons.forEach { it.reloadRemaining = 0f }
-        val fireShip = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.POWDER_FIRE_SHIP, x = 600f, y = 220f)
-        val nearbyBrig = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.BRASS_BRIGANTINE, x = 650f, y = 220f)
+        val fireShip = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.POWDER_FIRE_SHIP, x = 680f, y = 220f)
+        val nearbyBrig = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.BRASS_BRIGANTINE, x = 730f, y = 220f)
 
         assertTrue(engine.fireAt(fireShip.x, fireShip.y))
         repeat(90) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
@@ -172,7 +176,7 @@ class HarborBallisticsAndFleetTest {
     @Test
     fun fireShipReachingShoreBlastsTwoByTwoCrater() {
         val engine = startBattleEngine()
-        val fireShip = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.POWDER_FIRE_SHIP, x = 440f, y = 210f)
+        val fireShip = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.POWDER_FIRE_SHIP, x = 620f, y = 210f)
         repeat(180) {
             engine.fleetSystem.step(engine.state, engine.ballistics, engine.enclosureSystem, Tuning.FIXED_TIMESTEP)
         }
@@ -180,6 +184,27 @@ class HarborBallisticsAndFleetTest {
         assertFalse(fireShip.alive)
         val craterCount = engine.state.grid.cells.count { it.hasCrater }
         assertTrue("Fire-Ship shore blast must stamp 2x2 crater (expected >= 2, got $craterCount)", craterCount >= 2)
+    }
+
+    @Test
+    fun navalFiringLanesGiveAllThreeMapsCleanApproachAndStandoffWater() {
+        for (mapIdx in 0 until HarborMapCatalog.MAP_COUNT) {
+            val engine = IronQuayEngine(seed = 400L + mapIdx)
+            engine.startMatch(mapIndex = mapIdx, seed = 400L + mapIdx)
+            val map = HarborMapCatalog.mapAt(mapIdx)
+            for (row in 2..(Tuning.GRID_ROWS - 3)) {
+                val shoreX = (map.landMaxColByRow[row] + 1) * Tuning.TILE_SIZE
+                val y = engine.state.grid.rowToCenterY(row)
+                val sloop = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.CORAL_SLOOP, y = y)
+                val brig = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.BRASS_BRIGANTINE, y = y)
+                val ironclad = engine.fleetSystem.spawnShipImmediate(engine.state, ShipKind.IRONCLAD_MORTAR_BARGE, y = y)
+
+                assertTrue("Sloop anchorX off map $mapIdx row $row", sloop.anchorX in (shoreX + 100f)..(Tuning.PLAYFIELD_WIDTH - 48f))
+                assertTrue("Brig anchorX off map $mapIdx row $row", brig.anchorX in (shoreX + 95f)..(Tuning.PLAYFIELD_WIDTH - 56f))
+                assertTrue("Ironclad anchorX off map $mapIdx row $row", ironclad.anchorX in (shoreX + 145f)..(Tuning.PLAYFIELD_WIDTH - 56f))
+                engine.state.ships.clear()
+            }
+        }
     }
 
     @Test
@@ -256,9 +281,12 @@ class HarborBallisticsAndFleetTest {
         assertTrue(engine.state.screenShake >= Tuning.SHAKE_IRONCLAD_SINK - 0.01f)
 
         // Enemy wall breach triggers breach hitstop & shake.
+        val keepSpec = engine.state.keeps[1].spec
+        val breachCol = keepSpec.starterRingCol + Tuning.STARTER_RING_SIZE_TILES - 1
+        val breachRow = keepSpec.starterRingRow + 2
         engine.state.hitstopTimer = 0f
         engine.state.screenShake = 0f
-        engine.ballistics.fireEnemyShell(engine.state, 620f, 240f, 10, 7, leavesCrater = false, isSiegeBomb = false)
+        engine.ballistics.fireEnemyShell(engine.state, 720f, 240f, breachCol, breachRow, leavesCrater = false, isSiegeBomb = false)
         repeat(100) { engine.ballistics.step(engine.state, engine.enclosureSystem, Tuning.FIXED_TIMESTEP) }
         assertTrue(engine.state.hitstopTimer >= Tuning.HITSTOP_BREACH_SECONDS - 0.001f)
         assertTrue(engine.state.screenShake >= Tuning.SHAKE_WALL_BREACH - 0.01f)

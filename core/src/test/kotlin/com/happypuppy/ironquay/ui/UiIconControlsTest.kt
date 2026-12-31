@@ -69,11 +69,11 @@ class UiIconControlsTest {
 
                 val tag = "${vp.name} leftHanded=$leftHanded"
                 assertEquals("gridY on $tag", 18f, layout.gridY, 0.01f)
-                assertEquals("playfield top on $tag", 466f, layout.gridY + Tuning.PLAYFIELD_HEIGHT, 0.01f)
+                assertEquals("playfield top on $tag", 466f, layout.gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT, 0.01f)
                 assertEquals("barY on $tag", vp.expectedBarY, layout.barY, 0.01f)
                 assertEquals("dockGap on $tag", vp.expectedDockGap, layout.dockGap, 0.01f)
                 assertTrue("gridY >= safeBottom on $tag", layout.gridY >= vp.safeBottom)
-                assertTrue("barY >= gridY + PLAYFIELD_HEIGHT on $tag", layout.barY >= layout.gridY + Tuning.PLAYFIELD_HEIGHT)
+                assertTrue("barY >= gridY + PLAYFIELD_SCREEN_HEIGHT on $tag", layout.barY >= layout.gridY + Tuning.PLAYFIELD_SCREEN_HEIGHT)
 
                 assertTrue("playfield inside safeLeft on $tag", layout.playfieldRect.x >= layout.safeLeftX - 0.01f)
                 assertTrue("playfield inside safeRight on $tag", layout.playfieldRect.x + layout.playfieldRect.w <= layout.safeRightX + 0.01f)
@@ -84,7 +84,7 @@ class UiIconControlsTest {
                 if (!leftHanded) {
                     assertEquals(
                         "Right-handed dock X on $tag",
-                        layout.gridX + Tuning.PLAYFIELD_WIDTH + vp.expectedDockGap,
+                        layout.gridX + Tuning.PLAYFIELD_SCREEN_WIDTH + vp.expectedDockGap,
                         layout.dockX,
                         0.01f,
                     )

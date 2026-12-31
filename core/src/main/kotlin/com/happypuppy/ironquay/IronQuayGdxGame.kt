@@ -654,22 +654,26 @@ class IronQuayGdxGame(
 
         // Stage dramatic 3D ships & glowing 2.5D parabolic shell arcs across the cliff bastion diorama.
         if (titlePreviewState.cannons.isNotEmpty()) {
+            val brigX = Tuning.PLAYFIELD_WIDTH * 0.80f
+            val brigY = Tuning.PLAYFIELD_HEIGHT * 0.62f
+            val sloopX = Tuning.PLAYFIELD_WIDTH * 0.74f
+            val sloopY = Tuning.PLAYFIELD_HEIGHT * 0.31f
             val brig = ShipEntity(
                 id = 1,
                 kind = ShipKind.BRASS_BRIGANTINE,
-                x = 610f,
-                y = 286f,
-                anchorX = 610f,
-                anchorY = 286f,
+                x = brigX,
+                y = brigY,
+                anchorX = brigX,
+                anchorY = brigY,
                 fireCooldown = 2f,
             )
             val sloop = ShipEntity(
                 id = 2,
                 kind = ShipKind.CORAL_SLOOP,
-                x = 560f,
-                y = 148f,
-                anchorX = 560f,
-                anchorY = 148f,
+                x = sloopX,
+                y = sloopY,
+                anchorX = sloopX,
+                anchorY = sloopY,
                 fireCooldown = 1.5f,
             )
             titlePreviewState.ships.add(brig)

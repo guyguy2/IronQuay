@@ -1,33 +1,42 @@
 package com.happypuppy.ironquay.sim
 
 import kotlin.math.floor
+import kotlin.math.hypot
 
 /**
  * Pure-Kotlin, zero-allocation bijective 45-degree oblique-isometric projection for Iron Quay.
  *
- * Maps the `25x14` harbor grid (`cols 0..24` left-land -> right-sea, `rows 0..13` south -> north)
- * onto an angled 3D diorama fitted cleanly inside the `800x448u` playfield area so both South
+ * Maps the `27x15` harbor grid (`cols 0..26` left-land -> right-sea, `rows 0..14` south -> north)
+ * onto an angled 3D diorama fitted tightly inside the `800x448u` playfield frame so both South
  * (front) and East (seaward) extruded faces are visible and strictly back-to-front sortable via
  * diagonal sweep `s = col + (rows - 1 - row)`.
  *
  * Zero `android.*` or `com.badlogic.gdx.*` imports.
  */
 object HarborProjection {
-    // Basis vectors fitted cleanly inside 800x448u playfield with room for 3D cliffs & tall Keeps.
-    // East (+col): slopes right & slightly down (-14.3 deg).
-    // North (+row): slants up & right (+52.8 deg, tilted ~37 deg off vertical).
-    const val EAST_X: Float = 24.4f
-    const val EAST_Y: Float = -6.2f
-    const val NORTH_X: Float = 12.6f
-    const val NORTH_Y: Float = 16.6f
+    // Basis vectors fitted tightly inside 800x448u playfield with room for 3D cliffs & tall Keeps.
+    // East (+col): slopes right & gently down (-7.9 deg).
+    // North (+row): slants up & right (+67.6 deg, tilted ~22.4 deg off vertical).
+    const val EAST_X: Float = 24.6f
+    const val EAST_Y: Float = -3.4f
+    const val NORTH_X: Float = 8.4f
+    const val NORTH_Y: Float = 20.4f
 
-    // Exact 2x2 determinant (area of one projected tile in virtual units^2 = 483.16).
+    // Exact 2x2 determinant (area of one projected tile in virtual units^2 = 530.40).
     const val DET: Float = EAST_X * NORTH_Y - EAST_Y * NORTH_X
 
-    // Origin offset relative to (playfieldGridX, playfieldGridY) so the entire 25x14 slab,
-    // 10u limestone sea cliff drop, 8u water cutaway plinth, and 44u keeps stay inside 800x448u.
-    const val ORIGIN_OFFSET_X: Float = 6.8f
-    const val ORIGIN_OFFSET_Y: Float = 180.0f
+    // Precomputed unit basis vectors for aligning angled 3D ships and sea crests.
+    private val eastLen: Float = hypot(EAST_X, EAST_Y)
+    private val northLen: Float = hypot(NORTH_X, NORTH_Y)
+    val EAST_UNIT_X: Float = EAST_X / eastLen
+    val EAST_UNIT_Y: Float = EAST_Y / eastLen
+    val NORTH_UNIT_X: Float = NORTH_X / northLen
+    val NORTH_UNIT_Y: Float = NORTH_Y / northLen
+
+    // Origin offset relative to (playfieldGridX, playfieldGridY) so the entire 27x15 slab,
+    // 10u limestone sea cliff drop, 8u water cutaway plinth, and tall Keeps stay inside 800x448u.
+    const val ORIGIN_OFFSET_X: Float = 4.9f
+    const val ORIGIN_OFFSET_Y: Float = 117.0f
 
     // Vertical extrusion heights in screen-Y virtual units.
     const val SEA_LEVEL_Z: Float = -10.0f
@@ -41,11 +50,11 @@ object HarborProjection {
     const val CANNON_PEDESTAL_HEIGHT: Float = 11.5f
     const val SHELL_ELEVATION_SCALE: Float = 0.85f
 
-    /** Projects continuous grid coords `(colF in 0..25, rowF in 0..14)` to screen X. */
+    /** Projects continuous grid coords `(colF in 0..27, rowF in 0..15)` to screen X. */
     fun gridToScreenX(colF: Float, rowF: Float, gridX: Float): Float =
         gridX + ORIGIN_OFFSET_X + colF * EAST_X + rowF * NORTH_X
 
-    /** Projects continuous grid coords `(colF in 0..25, rowF in 0..14)` + vertical [elevation] to screen Y. */
+    /** Projects continuous grid coords `(colF in 0..27, rowF in 0..15)` + vertical [elevation] to screen Y. */
     fun gridToScreenY(colF: Float, rowF: Float, elevation: Float, gridY: Float): Float =
         gridY + ORIGIN_OFFSET_Y + colF * EAST_Y + rowF * NORTH_Y + elevation
 
@@ -62,11 +71,11 @@ object HarborProjection {
         outXY[1] = gridToScreenY(colF, rowF, elevation, gridY)
     }
 
-    /** Projects playfield world coords `(px in 0..800, py in 0..448)` to screen X. */
+    /** Projects playfield world coords `(px in 0..PLAYFIELD_WIDTH, py in 0..PLAYFIELD_HEIGHT)` to screen X. */
     fun playfieldToScreenX(px: Float, py: Float, gridX: Float): Float =
         gridToScreenX(px / Tuning.TILE_SIZE, py / Tuning.TILE_SIZE, gridX)
 
-    /** Projects playfield world coords `(px in 0..800, py in 0..448)` + vertical [elevation] to screen Y. */
+    /** Projects playfield world coords `(px in 0..PLAYFIELD_WIDTH, py in 0..PLAYFIELD_HEIGHT)` + vertical [elevation] to screen Y. */
     fun playfieldToScreenY(px: Float, py: Float, elevation: Float, gridY: Float): Float =
         gridToScreenY(px / Tuning.TILE_SIZE, py / Tuning.TILE_SIZE, elevation, gridY)
 
