@@ -54,6 +54,8 @@ class IronQuayHudAndModals {
     private val sbScore = StringBuilder(24)
     private val sbBest = StringBuilder(36)
     private val sbAux = StringBuilder(36)
+    private var groupIconCx: Float = 0f
+    private var groupTextCx: Float = 0f
 
     fun render(
         shapes: ShapeRenderer,
@@ -100,19 +102,25 @@ class IronQuayHudAndModals {
                 pressedControlId = pressedControlId,
                 reducedMotion = reducedMotion,
             )
-            renderContextualDock(
-                shapes = shapes,
-                batch = batch,
-                font = font,
-                layout = layout,
-                fontScaleFactor = fontScaleFactor,
-                vl = viewportLayout,
-                state = state,
-                settings = settings,
-                pressedControlId = pressedControlId,
-                reducedMotion = reducedMotion,
-                animSeconds = animSeconds,
-            )
+            if (activeModal == ActiveModal.NONE &&
+                phase != HarborPhase.PAUSED &&
+                phase != HarborPhase.OVERRUN &&
+                phase != HarborPhase.VICTORY
+            ) {
+                renderContextualDock(
+                    shapes = shapes,
+                    batch = batch,
+                    font = font,
+                    layout = layout,
+                    fontScaleFactor = fontScaleFactor,
+                    vl = viewportLayout,
+                    state = state,
+                    settings = settings,
+                    pressedControlId = pressedControlId,
+                    reducedMotion = reducedMotion,
+                    animSeconds = animSeconds,
+                )
+            }
         }
 
         if (activeModal != ActiveModal.NONE) {
@@ -1175,7 +1183,14 @@ class IronQuayHudAndModals {
 
         for (i in activeControlsScratch.indices) {
             val spec = activeControlsScratch[i]
-            drawModalButtonShape(shapes, spec, modal, saveData.settings, pressedControlId == spec.id, theme)
+            val iconCx = if (spec.tier == ControlTier.TIER2_ICON_LABEL && spec.label.isNotEmpty()) {
+                val scale = modalButtonLabelScale(modal, fontScaleFactor)
+                computeGroupedIconAndTextX(spec.rect, spec.label, font, layout, scale)
+                groupIconCx
+            } else {
+                spec.rect.x + 26f
+            }
+            drawModalButtonShape(shapes, spec, modal, saveData.settings, pressedControlId == spec.id, theme, iconCx)
         }
         shapes.end()
 
@@ -1332,7 +1347,9 @@ class IronQuayHudAndModals {
                 spec.id == UiControlId.HELP_GOT_IT ||
                 spec.id == UiControlId.ABOUT_CLOSE_BTN
             val textColor = if (isPrimaryBrass) IronQuayUiPalette.TEXT_ON_BRASS else IronQuayUiPalette.TEXT_PRIMARY
-            if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id)) {
+            if (modal == ActiveModal.SETTINGS && isSettingsModeSelectorId(spec.id)) {
+                drawSettingsModeRowText(batch, font, layout, fontScaleFactor, spec, saveData.settings)
+            } else if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id)) {
                 IronQuayUiPrimitives.drawLeftText(
                     batch, font, layout, spec.label,
                     rect.x + 48f, rect.centerY,
@@ -1340,12 +1357,12 @@ class IronQuayHudAndModals {
                     textColor,
                 )
             } else {
-                val hasLeadingIcon = spec.tier == ControlTier.TIER2_ICON_LABEL
-                val textX = if (hasLeadingIcon) rect.centerX + 12f else rect.centerX
-                val scale = if (modal == ActiveModal.SETTINGS) {
-                    IronQuayTypography.CARD_TITLE * 0.95f * fontScaleFactor
+                val scale = modalButtonLabelScale(modal, fontScaleFactor)
+                val textX = if (spec.tier == ControlTier.TIER2_ICON_LABEL) {
+                    computeGroupedIconAndTextX(rect, spec.label, font, layout, scale)
+                    groupTextCx
                 } else {
-                    IronQuayTypography.CTA_SECONDARY * 0.95f * fontScaleFactor
+                    rect.centerX
                 }
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, spec.label,
@@ -1771,6 +1788,7 @@ class IronQuayHudAndModals {
         settings: IronQuaySettings,
         pressed: Boolean,
         theme: HarborThemeGdxColors,
+        leadingIconX: Float,
     ) {
         val rect = spec.rect
         if (spec.tier == ControlTier.TIER1_ICON_ONLY) {
@@ -1788,6 +1806,7 @@ class IronQuayHudAndModals {
         val isDanger = spec.id == UiControlId.SETTINGS_RESET_BEST ||
             spec.id == UiControlId.CONFIRM_OK
 
+        val isModeSelector = modal == ActiveModal.SETTINGS && isSettingsModeSelectorId(spec.id)
         val isActiveSetting = when (spec.id) {
             UiControlId.SETTINGS_SFX -> settings.sfxEnabled
             UiControlId.SETTINGS_MUSIC -> settings.musicEnabled
@@ -1804,21 +1823,21 @@ class IronQuayHudAndModals {
             pressed -> IronQuayUiPalette.HUD_PRESSED
             isPrimaryBrass -> IronQuayUiPalette.ACTION_PRIMARY_BG
             isDanger -> IronQuayUiPalette.ACTION_DANGER_BG
-            modal == ActiveModal.SETTINGS && isActiveSetting -> activeToggleFill
+            modal == ActiveModal.SETTINGS && !isModeSelector && isActiveSetting -> activeToggleFill
             spec.id == UiControlId.ABOUT_PRIVACY || spec.id == UiControlId.ABOUT_RATE -> IronQuayUiPalette.ACTION_SECONDARY_BG
             else -> IronQuayUiPalette.CARD_ROW
         }
         val border = when {
             isPrimaryBrass -> brassBright
             isDanger -> IronQuayUiPalette.ACCENT_DANGER
-            modal == ActiveModal.SETTINGS && isActiveSetting -> IronQuayUiPalette.ACCENT_PRIMARY
+            modal == ActiveModal.SETTINGS && !isModeSelector && isActiveSetting -> IronQuayUiPalette.ACCENT_PRIMARY
             else -> IronQuayUiPalette.BORDER_SUBTLE
         }
         IronQuayUiPrimitives.drawButton(shapes, rect, fill, border, radius = 10f, borderWidth = 2f)
 
-        val iconX = rect.x + 26f
+        val iconX = leadingIconX
         val iconY = rect.centerY
-        val iconTint = if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id) && !isActiveSetting) {
+        val iconTint = if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id) && !isModeSelector && !isActiveSetting) {
             theme.textMuted
         } else {
             IronQuayUiPalette.TEXT_PRIMARY
@@ -1835,7 +1854,7 @@ class IronQuayHudAndModals {
                 IronQuayIcons.drawBackArrow(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, 0.85f)
             UiControlId.SETTINGS_ABOUT -> IronQuayIcons.drawInfoBadge(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, fill, 0.85f)
 
-            // Settings leading icons (all 8 toggle rows) + pill toggle switch with non-color cue.
+            // Settings leading icons (3 mode selectors + 5 boolean toggles).
             UiControlId.SETTINGS_WALL_MODE ->
                 IronQuayIcons.drawWallModeIcon(shapes, iconX, iconY, theme.wallHighlight, theme.hudAccent, IronQuayUiPalette.INK, settings.tapPlaceWalls, 0.92f)
             UiControlId.SETTINGS_AIM_MODE ->
@@ -1855,7 +1874,24 @@ class IronQuayHudAndModals {
             else -> Unit
         }
 
-        if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id)) {
+        if (isModeSelector) {
+            val trackX = rect.x + rect.w - MODE_SEG_RIGHT_MARGIN - MODE_SEG_TRACK_W
+            val trackY = rect.centerY - MODE_SEG_TRACK_H * 0.5f
+            IronQuayIcons.drawSegmentedControlTrack(
+                shapes = shapes,
+                x = trackX,
+                y = trackY,
+                w = MODE_SEG_TRACK_W,
+                h = MODE_SEG_TRACK_H,
+                rightSelected = isActiveSetting,
+                trackFill = IronQuayUiPalette.HUD_BG_SOLID,
+                trackBorder = IronQuayUiPalette.BORDER_SUBTLE,
+                activeFill = activeToggleFill,
+                activeBorder = IronQuayUiPalette.ACCENT_PRIMARY,
+                pad = MODE_SEG_PAD,
+                segGap = MODE_SEG_GAP,
+            )
+        } else if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id)) {
             IronQuayIcons.drawToggleSwitch(
                 shapes = shapes,
                 cx = rect.x + rect.w - 36f,
@@ -1871,6 +1907,100 @@ class IronQuayHudAndModals {
                 scale = 1.0f,
             )
         }
+    }
+
+    private fun drawSettingsModeRowText(
+        batch: SpriteBatch,
+        font: BitmapFont,
+        layout: GlyphLayout,
+        fontScaleFactor: Float,
+        spec: UiControlSpec,
+        settings: IronQuaySettings,
+    ) {
+        val rect = spec.rect
+        val category: String
+        val leftOption: String
+        val rightOption: String
+        val rightSelected: Boolean
+        when (spec.id) {
+            UiControlId.SETTINGS_WALL_MODE -> {
+                category = "WALLS"
+                leftOption = "TRACKPAD"
+                rightOption = "TAP-PLACE"
+                rightSelected = settings.tapPlaceWalls
+            }
+            UiControlId.SETTINGS_AIM_MODE -> {
+                category = "AIM"
+                leftOption = "TAP-FIRE"
+                rightOption = "RETICLE"
+                rightSelected = settings.reticleAiming
+            }
+            UiControlId.SETTINGS_DOCK_SIDE -> {
+                category = "DOCK"
+                leftOption = "RIGHT"
+                rightOption = "LEFT"
+                rightSelected = settings.leftHandedDock
+            }
+            else -> return
+        }
+
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, category,
+            rect.x + 48f, rect.centerY,
+            IronQuayTypography.CARD_TITLE * 0.92f * fontScaleFactor,
+            IronQuayUiPalette.TEXT_PRIMARY,
+        )
+
+        val trackX = rect.x + rect.w - MODE_SEG_RIGHT_MARGIN - MODE_SEG_TRACK_W
+        val segW = (MODE_SEG_TRACK_W - MODE_SEG_PAD * 2f - MODE_SEG_GAP) * 0.5f
+        val leftCx = trackX + MODE_SEG_PAD + segW * 0.5f
+        val rightCx = trackX + MODE_SEG_PAD + segW + MODE_SEG_GAP + segW * 0.5f
+        val segScale = IronQuayTypography.BADGE * 0.86f * fontScaleFactor
+
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, leftOption,
+            leftCx, rect.centerY,
+            segScale,
+            if (!rightSelected) IronQuayUiPalette.TEXT_PRIMARY else IronQuayUiPalette.TEXT_MUTED,
+        )
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, rightOption,
+            rightCx, rect.centerY,
+            segScale,
+            if (rightSelected) IronQuayUiPalette.TEXT_PRIMARY else IronQuayUiPalette.TEXT_MUTED,
+        )
+    }
+
+    private fun modalButtonLabelScale(modal: ActiveModal, fontScaleFactor: Float): Float =
+        if (modal == ActiveModal.SETTINGS) {
+            IronQuayTypography.CARD_TITLE * 0.95f * fontScaleFactor
+        } else {
+            IronQuayTypography.CTA_SECONDARY * 0.95f * fontScaleFactor
+        }
+
+    private fun computeGroupedIconAndTextX(
+        rect: HitRect,
+        label: CharSequence,
+        font: BitmapFont,
+        layout: GlyphLayout,
+        scale: Float,
+        iconVisualW: Float = 20f,
+        gap: Float = 10f,
+    ) {
+        font.data.setScale(scale)
+        layout.setText(font, label)
+        val totalW = iconVisualW + gap + layout.width
+        val startX = rect.centerX - totalW * 0.5f
+        groupIconCx = startX + iconVisualW * 0.5f
+        groupTextCx = startX + iconVisualW + gap + layout.width * 0.5f
+    }
+
+    private fun isSettingsModeSelectorId(id: UiControlId): Boolean = when (id) {
+        UiControlId.SETTINGS_WALL_MODE,
+        UiControlId.SETTINGS_AIM_MODE,
+        UiControlId.SETTINGS_DOCK_SIDE,
+        -> true
+        else -> false
     }
 
     private fun isSettingsToggleId(id: UiControlId): Boolean = when (id) {
@@ -1944,6 +2074,12 @@ class IronQuayHudAndModals {
     }
 
     companion object {
+        private const val MODE_SEG_TRACK_W = 204f
+        private const val MODE_SEG_TRACK_H = 34f
+        private const val MODE_SEG_RIGHT_MARGIN = 8f
+        private const val MODE_SEG_PAD = 3f
+        private const val MODE_SEG_GAP = 2f
+
         private val MAP_NAMES_UPPER: Array<String> = Array(HarborMapCatalog.MAP_COUNT) { idx ->
             HarborMapCatalog.mapAt(idx).displayName.uppercase()
         }

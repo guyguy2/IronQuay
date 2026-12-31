@@ -986,6 +986,56 @@ object IronQuayIcons {
     }
 
     /**
+     * Two-option segmented pill selector for binary mode choices where neither option is "OFF".
+     * Highlights the active half with a raised bordered pill cap so selection never relies on
+     * color alone and the default mode never reads as disabled.
+     */
+    fun drawSegmentedControlTrack(
+        shapes: ShapeRenderer,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        rightSelected: Boolean,
+        trackFill: Color,
+        trackBorder: Color,
+        activeFill: Color,
+        activeBorder: Color,
+        pad: Float = 3f,
+        segGap: Float = 2f,
+    ) {
+        val outerBorderW = 1.5f
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            x + outerBorderW,
+            y + outerBorderW,
+            w - outerBorderW * 2f,
+            h - outerBorderW * 2f,
+            radius = 7f,
+            fill = trackFill,
+            border = trackBorder,
+            borderWidth = outerBorderW,
+        )
+
+        val segW = (w - pad * 2f - segGap) * 0.5f
+        val segH = h - pad * 2f
+        val segX = if (rightSelected) x + pad + segW + segGap else x + pad
+        val segY = y + pad
+        val activeBorderW = 1.6f
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            segX + activeBorderW,
+            segY + activeBorderW,
+            segW - activeBorderW * 2f,
+            segH - activeBorderW * 2f,
+            radius = 5f,
+            fill = activeFill,
+            border = activeBorder,
+            borderWidth = activeBorderW,
+        )
+    }
+
+    /**
      * Mini 2x2 wall diagram illustrating a strict 4-way cardinal airtight corner (3 joined wall
      * blocks sealing the cobalt courtyard) paired with a green checkmark badge.
      */

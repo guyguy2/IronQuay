@@ -969,6 +969,70 @@ class UiIconControlsTest {
     }
 
     @Test
+    fun settingsModeRowsUseSegmentedChipsModalHidesEmptyDockAndTier2ButtonsCenterGroup() {
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+            dir = requireNotNull(dir.parentFile)
+        }
+        val hudSrc = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay/ui/IronQuayHudAndModals.kt").readText()
+        val iconsSrc = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay/ui/IronQuayIcons.kt").readText()
+
+        // (1) Segmented chips for SETTINGS mode selectors (never rendered as OFF '-' switches).
+        assertTrue("IronQuayIcons must provide drawSegmentedControlTrack", iconsSrc.contains("fun drawSegmentedControlTrack("))
+        val modeIdFn = hudSrc.substringAfter("private fun isSettingsModeSelectorId(").substringBefore("private fun isSettingsToggleId(")
+        for (modeId in listOf("SETTINGS_WALL_MODE", "SETTINGS_AIM_MODE", "SETTINGS_DOCK_SIDE")) {
+            assertTrue("isSettingsModeSelectorId must include $modeId", modeIdFn.contains(modeId))
+        }
+        val modalBtnFn = hudSrc.substringAfter("private fun drawModalButtonShape(").substringBefore("private fun drawSettingsModeRowText(")
+        assertTrue("Mode selector rows must render drawSegmentedControlTrack", modalBtnFn.contains("if (isModeSelector)"))
+        assertTrue("Boolean toggle branch must be else-if after isModeSelector", modalBtnFn.contains("} else if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id))"))
+        assertTrue("Mode selector outer row fill must not use activeToggleFill", modalBtnFn.contains("!isModeSelector && isActiveSetting -> activeToggleFill"))
+        assertTrue("Mode selector leading icon must not dim to textMuted", modalBtnFn.contains("!isModeSelector && !isActiveSetting"))
+
+        val modeTextFn = hudSrc.substringAfter("private fun drawSettingsModeRowText(").substringBefore("private fun modalButtonLabelScale(")
+        for (label in listOf("\"WALLS\"", "\"TRACKPAD\"", "\"TAP-PLACE\"", "\"AIM\"", "\"TAP-FIRE\"", "\"RETICLE\"", "\"DOCK\"", "\"RIGHT\"", "\"LEFT\"")) {
+            assertTrue("drawSettingsModeRowText must include $label", modeTextFn.contains(label))
+        }
+
+        // WCAG contrast for segmented chip text and active pill border.
+        val segTextPairs = listOf(
+            "TEXT_PRIMARY on activeToggle (0x175E59)" to (IronQuayPaletteHex.TEXT_PRIMARY to 0x175E59),
+            "TEXT_MUTED on HUD_BG" to (IronQuayPaletteHex.TEXT_MUTED to IronQuayPaletteHex.HUD_BG),
+            "TEXT_PRIMARY on HUD_BG" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.HUD_BG),
+        )
+        for ((name, pair) in segTextPairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG text contrast for segmented chip $name was ${"%.2f".format(ratio)}:1 (< 4.5:1)", ratio >= 4.5)
+        }
+        val segUiPairs = listOf(
+            "ACCENT_PRIMARY on HUD_BG" to (IronQuayPaletteHex.ACCENT_PRIMARY to IronQuayPaletteHex.HUD_BG),
+            "ACCENT_PRIMARY on activeToggle (0x175E59)" to (IronQuayPaletteHex.ACCENT_PRIMARY to 0x175E59),
+        )
+        for ((name, pair) in segUiPairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG UI contrast for segmented chip $name was ${"%.2f".format(ratio)}:1 (< 3.0:1)", ratio >= 3.0)
+        }
+
+        // (2) Empty dock chrome hidden behind in-game modals and non-playing phases.
+        val renderFn = hudSrc.substringAfter("fun render(").substringBefore("private fun renderTitleScreen(")
+        assertTrue(
+            "render() must gate renderContextualDock on activeModal == ActiveModal.NONE",
+            renderFn.contains("activeModal == ActiveModal.NONE") && renderFn.contains("renderContextualDock("),
+        )
+        assertTrue("render() must skip dock on PAUSED", renderFn.contains("phase != HarborPhase.PAUSED"))
+        assertTrue("render() must skip dock on OVERRUN", renderFn.contains("phase != HarborPhase.OVERRUN"))
+        assertTrue("render() must skip dock on VICTORY", renderFn.contains("phase != HarborPhase.VICTORY"))
+
+        // (3) Wide TIER2_ICON_LABEL modal buttons group icon and text tightly around button center.
+        val renderModalFn = hudSrc.substringAfter("private fun renderModal(").substringBefore("private fun drawPauseStatsShapes(")
+        assertTrue("renderModal must compute grouped icon/text X", renderModalFn.contains("computeGroupedIconAndTextX("))
+        assertTrue("renderModal must pass grouped iconCx to drawModalButtonShape", renderModalFn.contains("groupIconCx"))
+        assertTrue("renderModal must draw TIER2 label at groupTextCx", renderModalFn.contains("groupTextCx"))
+        assertFalse("renderModal must not hardcode rect.centerX + 12f for TIER2 buttons", renderModalFn.contains("rect.centerX + 12f"))
+        assertFalse("drawModalButtonShape must not hardcode iconX = rect.x + 26f", modalBtnFn.contains("val iconX = rect.x + 26f"))
+    }
+
+    @Test
     fun hotPathControlCollectionAndCannonPadListingReusePooledObjects() {
         val layout = HarborViewportLayout()
         val settings = IronQuaySettings()
