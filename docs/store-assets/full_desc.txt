@@ -1,0 +1,22 @@
+Command a sunlit 45-degree cliffside bastion against an escalating naval fleet. Place cannons manually under the clock, lead arcing brass shells across the bay, and race a shrinking timer to seal breached seawalls airtight with rotating polyominoes before the next barrage hits.
+
+Built as a crisp Mediterranean oblique-isometric diorama, Iron Quay pits Cobalt Blue limestone-and-timber forts against Coral Red ships with waving pennants, projected sea shadows, cotton-white splash rings, and a clean deep teal-slate HUD built for landscape phone play.
+
+KEY FEATURES
+- Strict Timed 3-Phase Loop: Claim a Home Keep, manually deploy cannons in the 12-second ARM phase, hold the bay across 5 escalating BATTLE waves (28s to 40s), and race a tightening REPAIR clock (20s down to 14s) to keep your walls sealed airtight.
+- 3 Handcrafted Coastal Harbors: Defend Bay of Brass, Twin Headlands, and Reef Crescent, each with staggered coastal keeps and distinct headland shorelines.
+- 5 Distinct Naval & Shore Threats: Intercept Coral Sloops, Brass Brigantines, Ironclad Mortar Barges that leave temporary scorch craters, Corsair Landing Craft deploying inland Shore Sappers, and volatile Powder Fire-Ships that trigger chain explosions at sea.
+- Fair Polyomino Repair Bag: Seal 1-HP breachable walls using 10 rotating polyomino shapes with strict cardinal enclosure rules, pulsing breach hints, a 4-draw small-piece drought guard, and zero auto-solve shortcuts.
+- Earned Brass Fortifications: From Wave 3 onward, reward sharp play with 2-HP Brass Wall charges earned by sinking Ironclads, triggering powder-ship chain blasts, or enclosing secondary keeps.
+- Announcer Callouts & Tactile Polish: Original bundled arcade voice callouts, brass cannon recoil, hitstop, screen shake, and countdown urgency cues, with independent audio (SFX, Music, Voice), haptic, and Reduced Motion toggles in Settings.
+
+CONTROLS & ACCESSIBILITY
+- Fixed single-screen landscape view with zero camera pan or zoom.
+- Choose Trackpad Drag (zero finger occlusion) or Tap-Place for wall repair, and Tap-Fire or Reticle+Fire for naval combat.
+- Mirrorable Right or Left hand dock, large icon-first touch targets, audio toggles (SFX, Music, Voice), haptic feedback, and Reduced Motion support.
+- Auto-pauses cleanly when backgrounded and saves high scores and preferences locally on your device.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, and zero internet permission required. Everything stays privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/IronQuay

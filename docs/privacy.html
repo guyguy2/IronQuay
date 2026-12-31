@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy - Iron Quay</title>
+  <meta name="description" content="Privacy Policy for Iron Quay Android game by HappyPuppyApps.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #eef7fa;
+      --card: #ffffff;
+      --text: #10242b;
+      --muted: #45606a;
+      --border: #c5dde5;
+      --accent: #1f5fa8;
+      --badge-bg: #d9f0f5;
+      --badge-text: #10495e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c1b20;
+        --card: #10242b;
+        --text: #f8fafc;
+        --muted: #9eb7bf;
+        --border: #25444f;
+        --accent: #f0a842;
+        --badge-bg: #163742;
+        --badge-text: #7fd4e2;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+    }
+    .meta {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    h2 {
+      margin: 28px 0 8px;
+      font-size: 1.2rem;
+      line-height: 1.35;
+    }
+    p, li {
+      font-size: 1rem;
+    }
+    ul {
+      padding-left: 22px;
+    }
+    a {
+      color: var(--accent);
+      word-break: break-word;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 24px 0;
+    }
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="badge">HappyPuppyApps &middot; 100% Offline Android Game</div>
+    <h1>Iron Quay - Privacy Policy</h1>
+    <p class="meta">
+      <strong>Package:</strong> <code>com.happypuppy.ironquay</code><br>
+      <strong>Effective date:</strong> 2026-12-31 &middot; <strong>Last updated:</strong> 2026-12-31
+    </p>
+
+    <hr>
+
+    <h2>Summary</h2>
+    <p>
+      <strong>Iron Quay does not collect, transmit, or share any personal data.</strong>
+      The game is 100% offline, requests no internet permission, and contains zero advertisements,
+      zero user accounts, zero in-app purchases, and zero analytics or tracking SDKs.
+    </p>
+
+    <h2>Data We Collect</h2>
+    <p><strong>None.</strong> Iron Quay does not collect:</p>
+    <ul>
+      <li>Personal information (name, email, phone number, or address)</li>
+      <li>Device or advertising identifiers (Advertising ID, IMEI, MAC address, or IP address)</li>
+      <li>Gameplay telemetry, high scores, or usage analytics</li>
+      <li>Crash reports or diagnostics</li>
+      <li>Location, contacts, camera, microphone, or external storage files</li>
+    </ul>
+
+    <h2>Data We Share</h2>
+    <p>
+      <strong>None.</strong> Because Iron Quay collects nothing and has no network access,
+      no data is ever shared with third parties.
+    </p>
+
+    <h2>Data Stored Locally on Your Device</h2>
+    <p>
+      All game data stays strictly inside private app storage on your device using Android local
+      preferences (key <code>iron_quay_save_v1</code>, checksummed locally with the
+      <code>IRONQUAY1</code> format):
+    </p>
+    <ul>
+      <li><strong>Game progress:</strong> Best wave reached, best score, total victories, runs played, and selected harbor map index.</li>
+      <li><strong>Preferences:</strong> Sound effects, music, announcer voice, haptic feedback, reduced motion, wall placement mode (Trackpad Drag or Tap-Place), battle aim mode (Tap-Fire or Reticle+Fire), and dock side (Right Hand or Left Hand).</li>
+    </ul>
+    <p>
+      Android Auto Backup is enabled in the app manifest (<code>android:allowBackup="true"</code>),
+      so Android may back up these local preferences to your personal device backup if backup is
+      turned on in your system settings. HappyPuppyApps does not operate any backend server and
+      never receives or accesses your local data.
+    </p>
+    <p>
+      You can reset your saved progress and best records in-game using
+      <strong>Settings &rarr; Reset Best</strong> (confirmed with a two-step dialog; your selected
+      harbor map and audio, touch, and accessibility preferences are preserved), or delete all
+      locally stored data at any time by clearing app storage in Android Settings or uninstalling
+      the game.
+    </p>
+
+    <h2>Permissions &amp; Hardware Features</h2>
+    <p>Iron Quay declares only one local Android permission and one graphics feature requirement:</p>
+    <ul>
+      <li><code>VIBRATE</code> - provides optional tactile haptic feedback for UI taps, wall placement, cannon fire, breaches, and explosions (can be disabled in Settings).</li>
+      <li><code>glEsVersion 0x00020000</code> (required) - OpenGL ES 2.0 used locally to render the 45-degree oblique-isometric cliff harbor diorama, shells, and effects.</li>
+    </ul>
+    <p>
+      The game does <strong>not</strong> request <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>,
+      location, storage, camera, microphone, or any other sensitive permissions. All sound effects,
+      music, and announcer voice clips are pre-generated audio files bundled directly inside the app.
+    </p>
+
+    <h2>External Links</h2>
+    <p>
+      Inside the <strong>About</strong> screen, you may optionally tap <strong>Privacy</strong> or
+      <strong>Rate</strong> to open this Privacy Policy or the Google Play Store listing. Those
+      links simply hand off a URL to your device's web browser or Google Play app; Iron Quay itself
+      makes zero network requests.
+    </p>
+
+    <h2>Third-Party Libraries</h2>
+    <p>
+      Iron Quay is built with the offline open-source libGDX game framework (1.14.2), Kotlin, and
+      AndroidX Core Splashscreen (1.2.0). None of these components collect user data or transmit
+      information off your device.
+    </p>
+
+    <h2>Children's Privacy</h2>
+    <p>
+      Iron Quay does not knowingly collect any personal information from anyone, including children
+      under 13. The game contains no ads, accounts, chat, or network tracking.
+    </p>
+
+    <h2>Changes to This Policy</h2>
+    <p>
+      If a future version of Iron Quay changes how data is handled, this Privacy Policy will be
+      updated before release with a new effective date at the top of this page.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      Questions about this Privacy Policy? Open an issue on GitHub at
+      <a href="https://github.com/guyguy2/IronQuay/issues">https://github.com/guyguy2/IronQuay/issues</a>
+      or email <a href="mailto:happypuppydev@gmail.com">happypuppydev@gmail.com</a>.
+    </p>
+
+    <footer>
+      Published by <strong>HappyPuppyApps</strong> &middot;
+      <a href="https://github.com/guyguy2/IronQuay">Source code on GitHub</a>
+    </footer>
+  </main>
+</body>
+</html>
