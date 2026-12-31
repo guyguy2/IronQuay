@@ -753,6 +753,344 @@ object IronQuayIcons {
         shapes.circle(cx + 6.2f * s, cy + 7.8f * s, 3.0f * s, 10)
     }
 
+    /** Beamed double eighth-note glyph for the Music settings toggle. */
+    fun drawMusicNote(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        muted: Boolean = false,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        shapes.color = color
+        // Left and right stems.
+        shapes.rect(cx - 3.1f * s, cy - 5.2f * s, 2.2f * s, 13.0f * s)
+        shapes.rect(cx + 5.7f * s, cy - 3.2f * s, 2.2f * s, 13.2f * s)
+        // Slanted top beam joining both stems.
+        drawQuad(
+            shapes,
+            cx - 3.1f * s, cy + 7.8f * s,
+            cx + 7.9f * s, cy + 10.0f * s,
+            cx + 7.9f * s, cy + 6.6f * s,
+            cx - 3.1f * s, cy + 4.4f * s,
+        )
+        // Noteheads.
+        shapes.circle(cx - 4.7f * s, cy - 5.8f * s, 3.4f * s, 12)
+        shapes.circle(cx + 4.1f * s, cy - 3.8f * s, 3.4f * s, 12)
+        if (muted) {
+            drawThickLine(shapes, cx - 8.4f * s, cy - 8.4f * s, cx + 8.6f * s, cy + 8.6f * s, 2.4f * s)
+        }
+    }
+
+    /** Studio announcer microphone glyph for the Voice settings toggle. */
+    fun drawVoiceWave(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        muted: Boolean = false,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        // Mic capsule body.
+        IronQuayUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 3.6f * s, cy - 1.4f * s,
+            7.2f * s, 10.6f * s,
+            3.6f * s, color,
+        )
+        // U-cradle arc + vertical stand + horizontal base.
+        shapes.color = color
+        drawArcStroke(shapes, cx, cy + 0.6f * s, 4.9f * s, 6.9f * s, 180f, 360f, 12)
+        shapes.rect(cx - 1.1f * s, cy - 8.8f * s, 2.2f * s, 3.4f * s)
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 4.6f * s, cy - 9.6f * s, 9.2f * s, 2.2f * s, 1.0f * s, color)
+        if (muted) {
+            drawThickLine(shapes, cx - 8.2f * s, cy - 7.8f * s, cx + 8.2f * s, cy + 8.2f * s, 2.4f * s)
+        }
+    }
+
+    /** Handheld device flanked by vibration wave arcs for the Haptics settings toggle. */
+    fun drawHapticsPulse(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        cutout: Color,
+        muted: Boolean = false,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 4.8f * s, cy - 8.6f * s, 9.6f * s, 17.2f * s, 2.2f * s, color)
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 3.0f * s, cy - 5.4f * s, 6.0f * s, 11.2f * s, 1.0f * s, cutout)
+        shapes.color = color
+        shapes.circle(cx, cy - 6.9f * s, 1.0f * s, 6)
+        if (!muted) {
+            drawArcStroke(shapes, cx - 5.2f * s, cy, 2.4f * s, 4.2f * s, 130f, 230f, 8)
+            drawArcStroke(shapes, cx - 5.2f * s, cy, 5.2f * s, 6.9f * s, 128f, 232f, 8)
+            drawArcStroke(shapes, cx + 5.2f * s, cy, 2.4f * s, 4.2f * s, -50f, 50f, 8)
+            drawArcStroke(shapes, cx + 5.2f * s, cy, 5.2f * s, 6.9f * s, -52f, 52f, 8)
+        } else {
+            drawThickLine(shapes, cx - 8.6f * s, cy - 7.8f * s, cx + 8.6f * s, cy + 7.8f * s, 2.4f * s)
+        }
+    }
+
+    /** Trailing motion orbs (or calm steady orb when reduced) for the Reduced Motion toggle. */
+    fun drawReducedMotion(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        cutout: Color,
+        reduced: Boolean = false,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        if (reduced) {
+            // Calm steady target orb flanked by grounded bars.
+            shapes.color = color
+            shapes.circle(cx, cy, 6.4f * s, 18)
+            shapes.color = cutout
+            shapes.circle(cx, cy, 3.8f * s, 14)
+            shapes.color = color
+            IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 9.8f * s, cy - 1.2f * s, 4.2f * s, 2.4f * s, 1.1f * s, color)
+            IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx + 5.6f * s, cy - 1.2f * s, 4.2f * s, 2.4f * s, 1.1f * s, color)
+        } else {
+            // Dynamic three-orb motion trail indicating active animation.
+            shapes.color = color
+            shapes.circle(cx - 7.4f * s, cy, 2.4f * s, 10)
+            shapes.circle(cx - 1.8f * s, cy, 4.0f * s, 14)
+            shapes.circle(cx + 5.2f * s, cy, 5.6f * s, 18)
+            shapes.color = cutout
+            shapes.circle(cx + 5.2f * s, cy, 2.2f * s, 10)
+        }
+    }
+
+    /** Landscape frame showing the highlighted contextual dock on the left or right side. */
+    fun drawDockSideIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        frameColor: Color,
+        dockColor: Color,
+        cutoutColor: Color,
+        leftHanded: Boolean,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val fw = 20.8f * s
+        val fh = 14.4f * s
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            cx - fw * 0.5f, cy - fh * 0.5f,
+            fw, fh,
+            radius = 2.0f * s,
+            fill = cutoutColor,
+            border = frameColor,
+            borderWidth = 1.7f * s,
+        )
+        val dockW = 5.8f * s
+        val dockX = if (leftHanded) cx - fw * 0.5f + 1.6f * s else cx + fw * 0.5f - dockW - 1.6f * s
+        IronQuayUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            dockX,
+            cy - fh * 0.5f + 1.6f * s,
+            dockW,
+            fh - 3.2f * s,
+            1.1f * s,
+            dockColor,
+        )
+    }
+
+    /** Wall placement mode glyph distinguishing Tap-Place (stamp L-wall) from Trackpad (glide pad). */
+    fun drawWallModeIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        wallColor: Color,
+        accentColor: Color,
+        inkColor: Color,
+        tapPlace: Boolean,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        drawStampWall(shapes, cx - (if (tapPlace) 0f else 1.8f * s), cy, wallColor, inkColor, scale = s * 0.92f)
+        if (tapPlace) {
+            shapes.color = accentColor
+            shapes.circle(cx + 4.4f * s, cy + 4.4f * s, 3.2f * s, 10)
+        } else {
+            // Subtle directional glide caret beside the wall stamp indicating trackpad steering.
+            shapes.color = accentColor
+            val ax = cx + 6.4f * s
+            val ay = cy + 3.8f * s
+            shapes.triangle(ax - 1.4f * s, ay + 3.2f * s, ax - 1.4f * s, ay - 3.2f * s, ax + 3.4f * s, ay)
+            shapes.triangle(ax - 4.4f * s, ay - 1.2f * s, ax + 0.4f * s, ay - 1.2f * s, ax - 2.0f * s, ay - 5.2f * s)
+        }
+    }
+
+    /**
+     * Accessible pill toggle switch using BOTH thumb position (left=OFF, right=ON) AND an inner
+     * glyph (dash=OFF, checkmark=ON) so state never relies on color alone.
+     */
+    fun drawToggleSwitch(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        enabled: Boolean,
+        trackOnFill: Color,
+        trackOnBorder: Color,
+        trackOffFill: Color,
+        trackOffBorder: Color,
+        thumbOn: Color,
+        thumbOff: Color,
+        glyphColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val trackW = 44f * s
+        val trackH = 24f * s
+        val r = trackH * 0.5f
+        val fill = if (enabled) trackOnFill else trackOffFill
+        val border = if (enabled) trackOnBorder else trackOffBorder
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            cx - trackW * 0.5f,
+            cy - trackH * 0.5f,
+            trackW,
+            trackH,
+            radius = r,
+            fill = fill,
+            border = border,
+            borderWidth = 1.8f * s,
+        )
+
+        val thumbR = 9.0f * s
+        val offset = trackW * 0.5f - thumbR - 3.0f * s
+        val thumbX = if (enabled) cx + offset else cx - offset
+        shapes.color = if (enabled) thumbOn else thumbOff
+        shapes.circle(thumbX, cy, thumbR, 18)
+
+        if (enabled) {
+            drawCheckmark(shapes, thumbX + 0.2f * s, cy, glyphColor, scale = 0.66f * s)
+        } else {
+            IronQuayUiPrimitives.drawRoundedRectFilled(
+                shapes,
+                thumbX - 4.4f * s,
+                cy - 1.2f * s,
+                8.8f * s,
+                2.4f * s,
+                1.1f * s,
+                glyphColor,
+            )
+        }
+    }
+
+    /**
+     * Mini 2x2 wall diagram illustrating a strict 4-way cardinal airtight corner (3 joined wall
+     * blocks sealing the cobalt courtyard) paired with a green checkmark badge.
+     */
+    fun drawCardinalAirtightDiagram(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        wallColor: Color,
+        wallHighlight: Color,
+        courtyardColor: Color,
+        badgeFill: Color,
+        glyphColor: Color,
+        inkColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val cell = 18f * s
+        val gap = 1.6f * s
+        val leftX = cx - cell - gap * 0.5f
+        val bottomY = cy - cell - gap * 0.5f
+        val rightX = cx + gap * 0.5f
+        val topY = cy + gap * 0.5f
+
+        // Top-right cell: sealed cobalt courtyard interior.
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, rightX, topY, cell, cell, 2.0f * s, courtyardColor, inkColor, 1.3f * s,
+        )
+        // Three wall blocks joined along cardinal edges: (0,0), (1,0), (0,1).
+        IronQuayUiPrimitives.drawBorderedRect(shapes, leftX, bottomY, cell, cell, 2.0f * s, wallColor, inkColor, 1.3f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, rightX, bottomY, cell, cell, 2.0f * s, wallColor, inkColor, 1.3f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, leftX, topY, cell, cell, 2.0f * s, wallColor, inkColor, 1.3f * s)
+
+        // Solid cardinal bridge bands + parapet highlight across both shared edges.
+        shapes.color = wallColor
+        shapes.rect(leftX + cell - 2.2f * s, bottomY + 2.0f * s, gap + 4.4f * s, cell - 4.0f * s)
+        shapes.rect(leftX + 2.0f * s, bottomY + cell - 2.2f * s, cell - 4.0f * s, gap + 4.4f * s)
+        shapes.color = wallHighlight
+        shapes.rect(leftX + 2.5f * s, topY + cell - 5.2f * s, cell - 5.0f * s, 3.0f * s)
+        shapes.rect(leftX + 2.5f * s, bottomY + cell - 5.2f * s, cell * 2f + gap - 5.0f * s, 3.0f * s)
+
+        // Green check badge anchored cleanly on the outer lower-right corner.
+        val bx = cx + cell + 14f * s
+        val by = cy + 2f * s
+        shapes.color = inkColor
+        shapes.circle(bx, by, 10.6f * s, 18)
+        shapes.color = badgeFill
+        shapes.circle(bx, by, 9.0f * s, 18)
+        drawCheckmark(shapes, bx, by, glyphColor, scale = 0.78f * s)
+    }
+
+    /**
+     * Mini 2x2 wall diagram illustrating a leaking diagonal-only corner (2 walls meeting at a point
+     * with a coral breach arrow pushing through into the interior) paired with a red X badge.
+     */
+    fun drawDiagonalLeakDiagram(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        wallColor: Color,
+        wallHighlight: Color,
+        groundColor: Color,
+        leakColor: Color,
+        badgeFill: Color,
+        glyphColor: Color,
+        inkColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val cell = 18f * s
+        val gap = 1.6f * s
+        val leftX = cx - cell - gap * 0.5f
+        val bottomY = cy - cell - gap * 0.5f
+        val rightX = cx + gap * 0.5f
+        val topY = cy + gap * 0.5f
+
+        // Empty corner cells (open outside air squeezing through).
+        IronQuayUiPrimitives.drawBorderedRect(shapes, leftX, bottomY, cell, cell, 2.0f * s, groundColor, inkColor, 1.1f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, rightX, topY, cell, cell, 2.0f * s, groundColor, inkColor, 1.1f * s)
+
+        // Two diagonal-only walls: (0,1) and (1,0).
+        IronQuayUiPrimitives.drawBorderedRect(shapes, leftX, topY, cell, cell, 2.0f * s, wallColor, inkColor, 1.3f * s)
+        IronQuayUiPrimitives.drawBorderedRect(shapes, rightX, bottomY, cell, cell, 2.0f * s, wallColor, inkColor, 1.3f * s)
+        shapes.color = wallHighlight
+        shapes.rect(leftX + 2.5f * s, topY + cell - 5.2f * s, cell - 5.0f * s, 3.0f * s)
+        shapes.rect(rightX + 2.5f * s, bottomY + cell - 5.2f * s, cell - 5.0f * s, 3.0f * s)
+
+        // Coral leak arrow threading right through the diagonal pinch.
+        shapes.color = inkColor
+        drawThickLine(shapes, leftX + 6.5f * s, bottomY + 6.5f * s, rightX + 9.0f * s, topY + 9.0f * s, 4.4f * s)
+        shapes.color = leakColor
+        drawThickLine(shapes, leftX + 6.5f * s, bottomY + 6.5f * s, rightX + 8.5f * s, topY + 8.5f * s, 2.6f * s)
+        val tx = rightX + 12.2f * s
+        val ty = topY + 12.2f * s
+        shapes.triangle(tx - 6.8f * s, ty - 1.2f * s, tx - 1.2f * s, ty - 6.8f * s, tx, ty)
+
+        // Red X badge anchored cleanly beside the diagram.
+        val bx = cx + cell + 14f * s
+        val by = cy + 2f * s
+        shapes.color = inkColor
+        shapes.circle(bx, by, 10.6f * s, 18)
+        shapes.color = badgeFill
+        shapes.circle(bx, by, 9.0f * s, 18)
+        drawCloseX(shapes, bx, by, glyphColor, scale = 0.66f * s)
+    }
+
     private fun drawStarShape(shapes: ShapeRenderer, cx: Float, cy: Float, rOut: Float, rIn: Float) {
         for (i in 0 until 10) {
             val next = (i + 1) % 10

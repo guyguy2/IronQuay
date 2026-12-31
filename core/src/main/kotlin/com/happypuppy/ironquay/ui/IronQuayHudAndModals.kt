@@ -34,6 +34,13 @@ class IronQuayHudAndModals {
     private val pillRect = HitRect()
     private val headerBannerRect = HitRect()
     private val subPillRect = HitRect()
+    private val statPill0 = HitRect()
+    private val statPill1 = HitRect()
+    private val statPill2 = HitRect()
+    private val statPill3 = HitRect()
+    private val statPill4 = HitRect()
+    private val statPill5 = HitRect()
+    private val helpCardRect = HitRect()
 
     private val disabledFill = Color(0.11f, 0.19f, 0.23f, 0.85f)
     private val disabledBorder = Color(0.20f, 0.31f, 0.36f, 1f)
@@ -123,6 +130,8 @@ class IronQuayHudAndModals {
                 isNewBestRun = isNewBestRun,
                 bridge = bridge,
                 logoTexture = logoTexture,
+                reducedMotion = reducedMotion,
+                animSeconds = animSeconds,
             )
         }
     }
@@ -1135,6 +1144,8 @@ class IronQuayHudAndModals {
         animSeconds: Float = state.elapsedMatchSeconds,
     ) {
         val card = vl.modalCardRectFor(modal)
+        val theme = HarborThemeGdxPalette.active
+        val pulse = if (reducedMotion) 0.5f else (0.5f + 0.5f * sin(animSeconds.toDouble() * 4.2).toFloat())
         val borderColor = when (modal) {
             ActiveModal.OVERRUN, ActiveModal.CONFIRM_RESET, ActiveModal.CONFIRM_QUIT -> IronQuayUiPalette.ACCENT_DANGER
             ActiveModal.VICTORY -> IronQuayUiPalette.ACCENT_SUCCESS
@@ -1147,18 +1158,24 @@ class IronQuayHudAndModals {
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         IronQuayUiPrimitives.drawModalCard(shapes, vl.leftX, vl.bottomY, vl.worldW, vl.worldH, card, borderColor)
 
-        for (i in activeControlsScratch.indices) {
-            val spec = activeControlsScratch[i]
-            drawModalButtonShape(shapes, spec, modal, saveData.settings, pressedControlId == spec.id)
+        when (modal) {
+            ActiveModal.PAUSE -> drawPauseStatsShapes(shapes, card, theme)
+            ActiveModal.OVERRUN, ActiveModal.VICTORY -> drawEndOfRunStatsShapes(shapes, card, theme, isNewBestRun)
+            ActiveModal.HELP -> drawHelpLegendShapes(shapes, card, theme, pulse)
+            ActiveModal.ABOUT -> {
+                val trustW = card.w - 64f
+                subPillRect.set(card.centerX - trustW * 0.5f, card.y + 124f, trustW, 34f)
+                IronQuayUiPrimitives.drawBorderedRect(
+                    shapes, subPillRect.x, subPillRect.y, subPillRect.w, subPillRect.h,
+                    radius = 16f, fill = IronQuayUiPalette.CARD_ROW, border = IronQuayUiPalette.ACCENT_SUCCESS, borderWidth = 1.5f,
+                )
+            }
+            else -> Unit
         }
 
-        if (modal == ActiveModal.ABOUT) {
-            val trustW = card.w - 64f
-            subPillRect.set(card.centerX - trustW * 0.5f, card.y + 124f, trustW, 34f)
-            IronQuayUiPrimitives.drawBorderedRect(
-                shapes, subPillRect.x, subPillRect.y, subPillRect.w, subPillRect.h,
-                radius = 16f, fill = IronQuayUiPalette.CARD_ROW, border = IronQuayUiPalette.ACCENT_SUCCESS, borderWidth = 1.5f,
-            )
+        for (i in activeControlsScratch.indices) {
+            val spec = activeControlsScratch[i]
+            drawModalButtonShape(shapes, spec, modal, saveData.settings, pressedControlId == spec.id, theme)
         }
         shapes.end()
 
@@ -1167,18 +1184,11 @@ class IronQuayHudAndModals {
             ActiveModal.PAUSE -> {
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, "PAUSED",
-                    card.centerX, card.y + card.h - 32f,
+                    card.centerX, card.y + card.h - 28f,
                     IronQuayTypography.MODAL_TITLE * fontScaleFactor,
                     IronQuayUiPalette.TEXT_PRIMARY,
                 )
-                sbAux.setLength(0)
-                sbAux.append("WAVE ").append(state.wave).append('/').append(state.totalWaves).append(" - PTS ").append(state.score)
-                IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, sbAux,
-                    card.centerX, card.y + card.h - 58f,
-                    IronQuayTypography.BADGE * fontScaleFactor,
-                    IronQuayUiPalette.TEXT_SECONDARY,
-                )
+                drawPauseStatsText(batch, font, layout, fontScaleFactor, state, theme)
             }
 
             ActiveModal.SETTINGS -> {
@@ -1195,34 +1205,34 @@ class IronQuayHudAndModals {
             ActiveModal.OVERRUN -> {
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, "HARBOR OVERRUN",
-                    card.centerX, card.y + card.h - 40f,
+                    card.centerX, card.y + card.h - 36f,
                     IronQuayTypography.MODAL_TITLE * fontScaleFactor,
                     IronQuayUiPalette.ACCENT_DANGER,
                 )
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, "0 ENCLOSED CASTLES REMAINING",
-                    card.centerX, card.y + card.h - 76f,
+                    card.centerX, card.y + card.h - 68f,
                     IronQuayTypography.BODY * fontScaleFactor,
                     IronQuayUiPalette.TEXT_SECONDARY,
                 )
-                drawEndOfRunStatsText(batch, font, layout, fontScaleFactor, card, state, saveData, isNewBestRun)
+                drawEndOfRunStatsText(batch, font, layout, fontScaleFactor, state, saveData, isNewBestRun, theme)
             }
 
             ActiveModal.VICTORY -> {
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, "HARBOR VICTORY!",
-                    card.centerX, card.y + card.h - 40f,
+                    card.centerX, card.y + card.h - 36f,
                     IronQuayTypography.MODAL_TITLE * fontScaleFactor,
                     IronQuayUiPalette.ACCENT_SUCCESS,
                 )
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout,
                     if (isNewBestRun) "NEW HIGH SCORE!" else "ALL NAVAL WAVES REPELLED",
-                    card.centerX, card.y + card.h - 76f,
+                    card.centerX, card.y + card.h - 68f,
                     IronQuayTypography.BODY * fontScaleFactor,
                     if (isNewBestRun) IronQuayUiPalette.BORDER_BRASS else IronQuayUiPalette.TEXT_SECONDARY,
                 )
-                drawEndOfRunStatsText(batch, font, layout, fontScaleFactor, card, state, saveData, isNewBestRun)
+                drawEndOfRunStatsText(batch, font, layout, fontScaleFactor, state, saveData, isNewBestRun, theme)
             }
 
             ActiveModal.ABOUT -> {
@@ -1276,18 +1286,7 @@ class IronQuayHudAndModals {
                     IronQuayTypography.MODAL_TITLE * 0.94f * fontScaleFactor,
                     IronQuayUiPalette.TEXT_PRIMARY,
                 )
-                val left = card.x + 28f
-                var ly = card.y + card.h - 90f
-                val stepY = 44f
-                drawHelpLine(batch, font, layout, fontScaleFactor, left, ly, "1. CLAIM & ARM:", "TAP A KEEP, THEN PLACE 3 CANNONS IN 12S.")
-                ly -= stepY
-                drawHelpLine(batch, font, layout, fontScaleFactor, left, ly, "2. BATTLE:", "TAP AHEAD OF MOVING SHIPS TO LEAD ARCS.")
-                ly -= stepY
-                drawHelpLine(batch, font, layout, fontScaleFactor, left, ly, "3. TIMED REPAIR:", "SEAL 1-HP BREACHES BEFORE THE CLOCK ENDS.")
-                ly -= stepY
-                drawHelpLine(batch, font, layout, fontScaleFactor, left, ly, "4. STRICT WALLS:", "CARDINAL CONNECTIONS ONLY - DIAGONALS LEAK!")
-                ly -= stepY
-                drawHelpLine(batch, font, layout, fontScaleFactor, left, ly, "5. CONTROLS:", "GLIDE PLAYFIELD TO MOVE, TAP GHOST TO ROTATE.")
+                drawHelpLegendText(batch, font, layout, fontScaleFactor, theme)
             }
 
             ActiveModal.CONFIRM_QUIT -> {
@@ -1333,20 +1332,172 @@ class IronQuayHudAndModals {
                 spec.id == UiControlId.HELP_GOT_IT ||
                 spec.id == UiControlId.ABOUT_CLOSE_BTN
             val textColor = if (isPrimaryBrass) IronQuayUiPalette.TEXT_ON_BRASS else IronQuayUiPalette.TEXT_PRIMARY
-            val hasLeadingIcon = spec.tier == ControlTier.TIER2_ICON_LABEL
-            val textX = if (hasLeadingIcon) rect.centerX + 12f else rect.centerX
-            val scale = if (modal == ActiveModal.SETTINGS) {
-                IronQuayTypography.CARD_TITLE * 0.95f * fontScaleFactor
+            if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id)) {
+                IronQuayUiPrimitives.drawLeftText(
+                    batch, font, layout, spec.label,
+                    rect.x + 48f, rect.centerY,
+                    IronQuayTypography.CARD_TITLE * 0.92f * fontScaleFactor,
+                    textColor,
+                )
             } else {
-                IronQuayTypography.CTA_SECONDARY * 0.95f * fontScaleFactor
+                val hasLeadingIcon = spec.tier == ControlTier.TIER2_ICON_LABEL
+                val textX = if (hasLeadingIcon) rect.centerX + 12f else rect.centerX
+                val scale = if (modal == ActiveModal.SETTINGS) {
+                    IronQuayTypography.CARD_TITLE * 0.95f * fontScaleFactor
+                } else {
+                    IronQuayTypography.CTA_SECONDARY * 0.95f * fontScaleFactor
+                }
+                IronQuayUiPrimitives.drawCenteredText(
+                    batch, font, layout, spec.label,
+                    textX, rect.centerY,
+                    scale, textColor,
+                )
             }
-            IronQuayUiPrimitives.drawCenteredText(
-                batch, font, layout, spec.label,
-                textX, rect.centerY,
-                scale, textColor,
-            )
         }
         batch.end()
+    }
+
+    private fun drawPauseStatsShapes(shapes: ShapeRenderer, card: HitRect, theme: HarborThemeGdxColors) {
+        val waveW = 100f
+        val scoreW = 152f
+        val gap = 12f
+        val h = 36f
+        val startX = card.centerX - (waveW + gap + scoreW) * 0.5f
+        val y = card.y + card.h - 94f
+
+        statPill0.set(startX, y, waveW, h)
+        statPill1.set(startX + waveW + gap, y, scoreW, h)
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill0.x, statPill0.y, statPill0.w, statPill0.h, 10f,
+            fill = theme.hudSecondaryBg, border = theme.hudBorder, borderWidth = 1.6f,
+        )
+        IronQuayIcons.drawWaveFlag(
+            shapes, statPill0.x + 22f, statPill0.centerY,
+            poleColor = theme.textPrimary, flagColor = theme.brassWallBright, waveColor = theme.hudAccent, scale = 0.84f,
+        )
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill1.x, statPill1.y, statPill1.w, statPill1.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        IronQuayIcons.drawStar(
+            shapes, statPill1.x + 24f, statPill1.centerY,
+            color = theme.brassWallBright, cutout = null, scale = 0.84f,
+        )
+    }
+
+    private fun drawPauseStatsText(
+        batch: SpriteBatch,
+        font: BitmapFont,
+        layout: GlyphLayout,
+        fontScaleFactor: Float,
+        state: HarborState,
+        theme: HarborThemeGdxColors,
+    ) {
+        sbWave.setLength(0)
+        sbWave.append(state.wave).append('/').append(state.totalWaves)
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, sbWave,
+            statPill0.x + 63f, statPill0.centerY,
+            IronQuayTypography.HUD_RESOURCE * 0.86f * fontScaleFactor,
+            theme.textPrimary,
+        )
+
+        sbScore.setLength(0)
+        sbScore.append(state.score)
+        val scoreTextX = (statPill1.x + 40f + (statPill1.x + statPill1.w - 8f)) * 0.5f
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, sbScore,
+            scoreTextX, statPill1.centerY,
+            IronQuayTypography.HUD_RESOURCE * 0.88f * fontScaleFactor,
+            theme.textPrimary,
+        )
+    }
+
+    private fun drawEndOfRunStatsShapes(
+        shapes: ShapeRenderer,
+        card: HitRect,
+        theme: HarborThemeGdxColors,
+        isNewBestRun: Boolean,
+    ) {
+        val rowW = 436f
+        val startX = card.centerX - rowW * 0.5f
+        val rowH = 44f
+        val row1Y = card.y + 178f
+        val row2Y = card.y + 118f
+
+        // Row 1: Wave | Score | Best
+        val waveW = 108f
+        val scoreW = 152f
+        val bestW = 152f
+        val row1Gap = 12f
+        statPill0.set(startX, row1Y, waveW, rowH)
+        statPill1.set(startX + waveW + row1Gap, row1Y, scoreW, rowH)
+        statPill2.set(statPill1.x + scoreW + row1Gap, row1Y, bestW, rowH)
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill0.x, statPill0.y, statPill0.w, statPill0.h, 10f,
+            fill = theme.hudSecondaryBg, border = theme.hudBorder, borderWidth = 1.6f,
+        )
+        IronQuayIcons.drawWaveFlag(
+            shapes, statPill0.x + 24f, statPill0.centerY,
+            poleColor = theme.textPrimary, flagColor = theme.brassWallBright, waveColor = theme.hudAccent, scale = 0.90f,
+        )
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill1.x, statPill1.y, statPill1.w, statPill1.h, 10f,
+            fill = theme.hudCardRow,
+            border = if (isNewBestRun) brassBright else theme.hudBorderSubtle,
+            borderWidth = if (isNewBestRun) 2.2f else 1.6f,
+        )
+        IronQuayIcons.drawStar(
+            shapes, statPill1.x + 26f, statPill1.centerY,
+            color = theme.brassWallBright, cutout = null, scale = 0.92f,
+        )
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill2.x, statPill2.y, statPill2.w, statPill2.h, 10f,
+            fill = theme.hudCardRow,
+            border = if (isNewBestRun) IronQuayUiPalette.BORDER_BRASS else theme.hudBorderSubtle,
+            borderWidth = 1.6f,
+        )
+        IronQuayIcons.drawStar(
+            shapes, statPill2.x + 26f, statPill2.centerY,
+            color = theme.hudSecondaryAccent, cutout = theme.hudCardRow, scale = 0.92f,
+        )
+
+        // Row 2: Ships Sunk | Sappers | Harbor Map
+        val shipW = 112f
+        val sapperW = 112f
+        val mapW = 184f
+        val row2Gap = 14f
+        statPill3.set(startX, row2Y, shipW, rowH)
+        statPill4.set(startX + shipW + row2Gap, row2Y, sapperW, rowH)
+        statPill5.set(statPill4.x + sapperW + row2Gap, row2Y, mapW, rowH)
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill3.x, statPill3.y, statPill3.w, statPill3.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        IronQuayIcons.drawShipBadge(
+            shapes, statPill3.x + 28f, statPill3.centerY,
+            hullColor = IronQuayUiPalette.RIVAL_RED, sailColor = theme.wallHighlight, inkColor = IronQuayUiPalette.INK, scale = 1.12f,
+        )
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill4.x, statPill4.y, statPill4.w, statPill4.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        IronQuayIcons.drawSapperBadge(
+            shapes, statPill4.x + 28f, statPill4.centerY,
+            bodyColor = IronQuayUiPalette.RIVAL_RED, packColor = theme.wallBody, sparkColor = theme.brassWallBright, inkColor = IronQuayUiPalette.INK, scale = 1.10f,
+        )
+
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill5.x, statPill5.y, statPill5.w, statPill5.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
     }
 
     private fun drawEndOfRunStatsText(
@@ -1354,61 +1505,260 @@ class IronQuayHudAndModals {
         font: BitmapFont,
         layout: GlyphLayout,
         fontScaleFactor: Float,
-        card: HitRect,
         state: HarborState,
         saveData: IronQuaySaveData,
         isNewBestRun: Boolean,
+        theme: HarborThemeGdxColors,
     ) {
         val bestScore = maxOf(saveData.bestScore, state.score)
-        sbAux.setLength(0)
-        sbAux.append(MAP_NAMES_UPPER[state.mapIndex.coerceIn(0, MAP_NAMES_UPPER.lastIndex)])
-            .append(" - WAVE ").append(state.wave).append('/').append(state.totalWaves)
+
+        sbWave.setLength(0)
+        sbWave.append(state.wave).append('/').append(state.totalWaves)
         IronQuayUiPrimitives.drawCenteredText(
-            batch, font, layout, sbAux,
-            card.centerX, card.y + 190f,
-            IronQuayTypography.ROW_LABEL * fontScaleFactor,
-            IronQuayUiPalette.ACCENT_PRIMARY,
+            batch, font, layout, sbWave,
+            statPill0.x + 69f, statPill0.centerY,
+            IronQuayTypography.HUD_RESOURCE * 0.90f * fontScaleFactor,
+            theme.textPrimary,
         )
 
         sbScore.setLength(0)
-        sbScore.append("SCORE: ").append(state.score).append("   BEST: ").append(bestScore)
+        sbScore.append(state.score)
+        val scoreTextX = (statPill1.x + 42f + (statPill1.x + statPill1.w - 8f)) * 0.5f
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout, sbScore,
-            card.centerX, card.y + 154f,
-            IronQuayTypography.HUD_RESOURCE * 0.95f * fontScaleFactor,
-            if (isNewBestRun) IronQuayUiPalette.BORDER_BRASS else IronQuayUiPalette.TEXT_PRIMARY,
+            scoreTextX, statPill1.centerY,
+            IronQuayTypography.HUD_RESOURCE * 0.92f * fontScaleFactor,
+            if (isNewBestRun) IronQuayUiPalette.BORDER_BRASS else theme.textPrimary,
         )
 
+        val bestTextX = (statPill2.x + 42f + (statPill2.x + statPill2.w - 8f)) * 0.5f
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, "BEST",
+            bestTextX, statPill2.y + statPill2.h - 11f,
+            IronQuayTypography.BADGE * 0.68f * fontScaleFactor,
+            theme.textMuted,
+        )
         sbBest.setLength(0)
-        sbBest.append("SHIPS SUNK: ").append(state.shipsSunkTotal)
-            .append("   SAPPERS: ").append(state.sappersKilledTotal)
+        sbBest.append(bestScore)
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout, sbBest,
-            card.centerX, card.y + 118f,
-            IronQuayTypography.BADGE * fontScaleFactor,
-            IronQuayUiPalette.TEXT_SECONDARY,
+            bestTextX, statPill2.y + 15f,
+            IronQuayTypography.HUD_RESOURCE * 0.80f * fontScaleFactor,
+            theme.textPrimary,
+        )
+
+        sbAux.setLength(0)
+        sbAux.append(state.shipsSunkTotal)
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, sbAux,
+            statPill3.x + 76f, statPill3.centerY,
+            IronQuayTypography.HUD_RESOURCE * 0.92f * fontScaleFactor,
+            theme.textPrimary,
+        )
+
+        sbAux.setLength(0)
+        sbAux.append(state.sappersKilledTotal)
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, sbAux,
+            statPill4.x + 76f, statPill4.centerY,
+            IronQuayTypography.HUD_RESOURCE * 0.92f * fontScaleFactor,
+            theme.textPrimary,
+        )
+
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout,
+            MAP_NAMES_UPPER[state.mapIndex.coerceIn(0, MAP_NAMES_UPPER.lastIndex)],
+            statPill5.centerX, statPill5.centerY,
+            IronQuayTypography.BADGE * 0.90f * fontScaleFactor,
+            theme.hudAccent,
         )
     }
 
-    private fun drawHelpLine(
+    private fun drawHelpLegendShapes(
+        shapes: ShapeRenderer,
+        card: HitRect,
+        theme: HarborThemeGdxColors,
+        pulse: Float,
+    ) {
+        val sidePad = 24f
+        val colGap = 16f
+        val colW = (card.w - sidePad * 2f - colGap) * 0.5f // 288f
+        val leftX = card.x + sidePad
+        val rightX = leftX + colW + colGap
+        val rowH = 60f
+        val row0Y = card.y + card.h - 72f - rowH // card.y + 258
+        val row1Y = row0Y - 12f - rowH           // card.y + 186
+
+        statPill0.set(leftX, row0Y, colW, rowH)   // Keep claim
+        statPill1.set(rightX, row0Y, colW, rowH)  // Arm
+        statPill2.set(leftX, row1Y, colW, rowH)   // Battle
+        statPill3.set(rightX, row1Y, colW, rowH)  // Repair
+        helpCardRect.set(leftX, card.y + 88f, card.w - sidePad * 2f, 86f) // Cardinal vs Diagonal
+
+        // Card 1: Claim Keep (exact SELECT_KEEP dock icon combo).
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill0.x, statPill0.y, statPill0.w, statPill0.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        val keepCx = statPill0.x + 36f
+        val keepCy = statPill0.centerY
+        IronQuayIcons.drawTargetRing(shapes, keepCx, keepCy, theme.hudAccent, theme.hudCardRow, pulse = pulse, scale = 0.72f)
+        IronQuayIcons.drawCastleKeep(shapes, keepCx, keepCy, theme.keepOuterWall, theme.keepRoofClaimed, IronQuayUiPalette.INK, scale = 1.05f)
+
+        // Card 2: Arm (exact Top HUD Bar active phase step pill + clock 12s badge).
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill1.x, statPill1.y, statPill1.w, statPill1.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        statPill4.set(statPill1.x + 12f, statPill1.centerY - 19f, 52f, 38f)
+        drawPhaseStepPill(shapes, statPill4, active = true, theme = theme)
+        IronQuayIcons.drawCannonTopDown(shapes, statPill4.centerX, statPill4.centerY, theme.brassWallBright, theme.hudBgSolid, scale = 1.06f)
+        // Timer sub-pill (clock + 12s).
+        subPillRect.set(statPill1.x + statPill1.w - 86f, statPill1.centerY - 15f, 74f, 30f)
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, subPillRect.x, subPillRect.y, subPillRect.w, subPillRect.h, 8f,
+            fill = theme.hudBgSolid, border = theme.hudBorder, borderWidth = 1.3f,
+        )
+        IronQuayIcons.drawClock(shapes, subPillRect.x + 17f, subPillRect.centerY, theme.hudAccent, theme.hudBgSolid, scale = 0.72f)
+
+        // Card 3: Battle (exact Top HUD Bar active phase step pill + crosshair tap-fire badge).
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill2.x, statPill2.y, statPill2.w, statPill2.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        statPill4.set(statPill2.x + 12f, statPill2.centerY - 19f, 52f, 38f)
+        drawPhaseStepPill(shapes, statPill4, active = true, theme = theme)
+        IronQuayIcons.drawBattleSalvo(shapes, statPill4.centerX, statPill4.centerY, theme.brassWallBright, theme.textPrimary, theme.phaseStepActiveBg, scale = 1.06f)
+        IronQuayIcons.drawCrosshair(shapes, statPill2.x + statPill2.w - 30f, statPill2.centerY, theme.hudAccent, theme.hudCardRow, scale = 1.0f)
+
+        // Card 4: Repair (exact Top HUD Bar active phase step pill + tightening timer pill).
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill3.x, statPill3.y, statPill3.w, statPill3.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        statPill4.set(statPill3.x + 12f, statPill3.centerY - 19f, 52f, 38f)
+        drawPhaseStepPill(shapes, statPill4, active = true, theme = theme)
+        IronQuayIcons.drawWallRepair(shapes, statPill4.centerX, statPill4.centerY, theme.wallHighlight, theme.brassWallBright, theme.hudBgSolid, scale = 1.06f)
+        statPill5.set(statPill3.x + statPill3.w - 102f, statPill3.centerY - 15f, 90f, 30f)
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, statPill5.x, statPill5.y, statPill5.w, statPill5.h, 8f,
+            fill = theme.hudBgSolid, border = theme.hudBorder, borderWidth = 1.3f,
+        )
+        IronQuayIcons.drawClock(shapes, statPill5.x + 16f, statPill5.centerY, theme.hudAccent, theme.hudBgSolid, scale = 0.72f)
+
+        // Bottom full-width card: Cardinal (airtight check) vs Diagonal (leak X) mini-diagram.
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes, helpCardRect.x, helpCardRect.y, helpCardRect.w, helpCardRect.h, 10f,
+            fill = theme.hudCardRow, border = theme.hudBorderSubtle, borderWidth = 1.6f,
+        )
+        // Center divider separating Cardinal from Diagonal halves.
+        shapes.color = theme.hudBorderSubtle
+        shapes.rect(helpCardRect.centerX - 0.8f, helpCardRect.y + 12f, 1.6f, helpCardRect.h - 24f)
+
+        IronQuayIcons.drawCardinalAirtightDiagram(
+            shapes,
+            cx = helpCardRect.x + 74f,
+            cy = helpCardRect.centerY,
+            wallColor = theme.wallBody,
+            wallHighlight = theme.wallHighlight,
+            courtyardColor = theme.courtyardFill,
+            badgeFill = IronQuayUiPalette.ACCENT_SUCCESS,
+            glyphColor = IronQuayUiPalette.HUD_BG_SOLID,
+            inkColor = IronQuayUiPalette.INK,
+            scale = 1.06f,
+        )
+        IronQuayIcons.drawDiagonalLeakDiagram(
+            shapes,
+            cx = helpCardRect.centerX + 74f,
+            cy = helpCardRect.centerY,
+            wallColor = theme.wallBody,
+            wallHighlight = theme.wallHighlight,
+            groundColor = theme.landAlt,
+            leakColor = IronQuayUiPalette.ACCENT_DANGER,
+            badgeFill = IronQuayUiPalette.ACCENT_DANGER,
+            glyphColor = IronQuayUiPalette.HUD_BG_SOLID,
+            inkColor = IronQuayUiPalette.INK,
+            scale = 1.06f,
+        )
+    }
+
+    private fun drawHelpLegendText(
         batch: SpriteBatch,
         font: BitmapFont,
         layout: GlyphLayout,
         fontScaleFactor: Float,
-        x: Float,
-        y: Float,
-        heading: String,
-        body: String,
+        theme: HarborThemeGdxColors,
     ) {
         IronQuayUiPrimitives.drawLeftText(
-            batch, font, layout, heading,
-            x, y,
-            IronQuayTypography.BADGE * 0.95f * fontScaleFactor,
-            IronQuayUiPalette.BORDER_BRASS,
+            batch, font, layout, "CLAIM KEEP",
+            statPill0.x + 76f, statPill0.centerY,
+            IronQuayTypography.ROW_LABEL * 0.92f * fontScaleFactor,
+            IronQuayUiPalette.TEXT_PRIMARY,
+        )
+
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, "ARM GUNS",
+            statPill1.x + 76f, statPill1.centerY,
+            IronQuayTypography.ROW_LABEL * 0.88f * fontScaleFactor,
+            IronQuayUiPalette.TEXT_PRIMARY,
+        )
+        sbAux.setLength(0)
+        sbAux.append(Tuning.ARM_SECONDS.toInt()).append('s')
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, sbAux,
+            subPillRect.x + 48f, subPillRect.centerY,
+            IronQuayTypography.BADGE * 0.92f * fontScaleFactor,
+            theme.hudAccent,
+        )
+
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, "BATTLE FLEET",
+            statPill2.x + 76f, statPill2.centerY,
+            IronQuayTypography.ROW_LABEL * 0.86f * fontScaleFactor,
+            IronQuayUiPalette.TEXT_PRIMARY,
+        )
+
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, "REPAIR",
+            statPill3.x + 76f, statPill3.centerY,
+            IronQuayTypography.ROW_LABEL * 0.88f * fontScaleFactor,
+            IronQuayUiPalette.TEXT_PRIMARY,
+        )
+        sbAux.setLength(0)
+        sbAux.append(Tuning.repairDuration(1).toInt())
+            .append('-')
+            .append(Tuning.repairDuration(Tuning.TOTAL_WAVES).toInt())
+            .append('s')
+        IronQuayUiPrimitives.drawCenteredText(
+            batch, font, layout, sbAux,
+            statPill5.x + 56f, statPill5.centerY,
+            IronQuayTypography.BADGE * 0.84f * fontScaleFactor,
+            theme.hudAccent,
+        )
+
+        // Short captions paired with the Cardinal vs Diagonal mini-diagram.
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, "CARDINAL",
+            helpCardRect.x + 136f, helpCardRect.centerY + 12f,
+            IronQuayTypography.BADGE * 0.96f * fontScaleFactor,
+            IronQuayUiPalette.ACCENT_SUCCESS,
         )
         IronQuayUiPrimitives.drawLeftText(
-            batch, font, layout, body,
-            x, y - 18f,
+            batch, font, layout, "SEALS TIGHT",
+            helpCardRect.x + 136f, helpCardRect.centerY - 12f,
+            IronQuayTypography.BADGE * 0.86f * fontScaleFactor,
+            IronQuayUiPalette.TEXT_PRIMARY,
+        )
+
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, "DIAGONAL",
+            helpCardRect.centerX + 136f, helpCardRect.centerY + 12f,
+            IronQuayTypography.BADGE * 0.96f * fontScaleFactor,
+            IronQuayUiPalette.ACCENT_DANGER,
+        )
+        IronQuayUiPrimitives.drawLeftText(
+            batch, font, layout, "LEAKS OPEN",
+            helpCardRect.centerX + 136f, helpCardRect.centerY - 12f,
             IronQuayTypography.BADGE * 0.86f * fontScaleFactor,
             IronQuayUiPalette.TEXT_PRIMARY,
         )
@@ -1420,6 +1770,7 @@ class IronQuayHudAndModals {
         modal: ActiveModal,
         settings: IronQuaySettings,
         pressed: Boolean,
+        theme: HarborThemeGdxColors,
     ) {
         val rect = spec.rect
         if (spec.tier == ControlTier.TIER1_ICON_ONLY) {
@@ -1467,6 +1818,12 @@ class IronQuayHudAndModals {
 
         val iconX = rect.x + 26f
         val iconY = rect.centerY
+        val iconTint = if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id) && !isActiveSetting) {
+            theme.textMuted
+        } else {
+            IronQuayUiPalette.TEXT_PRIMARY
+        }
+
         when (spec.id) {
             UiControlId.PAUSE_RESUME -> IronQuayIcons.drawPlayTriangle(shapes, iconX, iconY, IronQuayUiPalette.TEXT_ON_BRASS, 0.95f)
             UiControlId.PAUSE_RETRY -> IronQuayIcons.drawRetryArrow(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, 0.90f)
@@ -1477,8 +1834,56 @@ class IronQuayHudAndModals {
             UiControlId.PAUSE_TITLE, UiControlId.OVERRUN_TITLE, UiControlId.VICTORY_TITLE ->
                 IronQuayIcons.drawBackArrow(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, 0.85f)
             UiControlId.SETTINGS_ABOUT -> IronQuayIcons.drawInfoBadge(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, fill, 0.85f)
+
+            // Settings leading icons (all 8 toggle rows) + pill toggle switch with non-color cue.
+            UiControlId.SETTINGS_WALL_MODE ->
+                IronQuayIcons.drawWallModeIcon(shapes, iconX, iconY, theme.wallHighlight, theme.hudAccent, IronQuayUiPalette.INK, settings.tapPlaceWalls, 0.92f)
+            UiControlId.SETTINGS_AIM_MODE ->
+                IronQuayIcons.drawCrosshair(shapes, iconX, iconY, theme.textPrimary, fill, 0.90f)
+            UiControlId.SETTINGS_DOCK_SIDE ->
+                IronQuayIcons.drawDockSideIcon(shapes, iconX, iconY, theme.textPrimary, theme.hudAccent, fill, settings.leftHandedDock, 0.96f)
+            UiControlId.SETTINGS_SFX ->
+                IronQuayIcons.drawSpeaker(shapes, iconX, iconY, iconTint, muted = !settings.sfxEnabled, scale = 0.90f)
+            UiControlId.SETTINGS_MUSIC ->
+                IronQuayIcons.drawMusicNote(shapes, iconX, iconY, iconTint, muted = !settings.musicEnabled, scale = 0.90f)
+            UiControlId.SETTINGS_VOICE ->
+                IronQuayIcons.drawVoiceWave(shapes, iconX, iconY, iconTint, muted = !settings.voiceEnabled, scale = 0.90f)
+            UiControlId.SETTINGS_HAPTICS ->
+                IronQuayIcons.drawHapticsPulse(shapes, iconX, iconY, iconTint, fill, muted = !settings.hapticsEnabled, scale = 0.90f)
+            UiControlId.SETTINGS_REDUCED_MOTION ->
+                IronQuayIcons.drawReducedMotion(shapes, iconX, iconY, iconTint, fill, reduced = settings.reducedMotion, scale = 0.90f)
             else -> Unit
         }
+
+        if (modal == ActiveModal.SETTINGS && isSettingsToggleId(spec.id)) {
+            IronQuayIcons.drawToggleSwitch(
+                shapes = shapes,
+                cx = rect.x + rect.w - 36f,
+                cy = rect.centerY,
+                enabled = isActiveSetting,
+                trackOnFill = IronQuayUiPalette.ACTION_SUCCESS_BG,
+                trackOnBorder = IronQuayUiPalette.ACCENT_SUCCESS,
+                trackOffFill = IronQuayUiPalette.HUD_BG_SOLID,
+                trackOffBorder = IronQuayUiPalette.TEXT_MUTED,
+                thumbOn = IronQuayUiPalette.TEXT_PRIMARY,
+                thumbOff = IronQuayUiPalette.TEXT_MUTED,
+                glyphColor = IronQuayUiPalette.HUD_BG_SOLID,
+                scale = 1.0f,
+            )
+        }
+    }
+
+    private fun isSettingsToggleId(id: UiControlId): Boolean = when (id) {
+        UiControlId.SETTINGS_WALL_MODE,
+        UiControlId.SETTINGS_AIM_MODE,
+        UiControlId.SETTINGS_DOCK_SIDE,
+        UiControlId.SETTINGS_SFX,
+        UiControlId.SETTINGS_MUSIC,
+        UiControlId.SETTINGS_VOICE,
+        UiControlId.SETTINGS_HAPTICS,
+        UiControlId.SETTINGS_REDUCED_MOTION,
+        -> true
+        else -> false
     }
 
     private fun drawIconButtonShape(

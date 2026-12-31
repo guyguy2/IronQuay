@@ -476,14 +476,70 @@ class HarborViewportLayout {
 
             ActiveModal.SETTINGS -> {
                 out.add(specFor(UiControlId.SETTINGS_CLOSE, ControlTier.TIER1_ICON_ONLY, "Close Settings", ""))
-                out.add(specFor(UiControlId.SETTINGS_WALL_MODE, ControlTier.TIER3_TEXT_CTA, "Toggle Wall Placement Mode", if (settings.tapPlaceWalls) "WALLS: TAP-PLACE" else "WALLS: TRACKPAD"))
-                out.add(specFor(UiControlId.SETTINGS_AIM_MODE, ControlTier.TIER3_TEXT_CTA, "Toggle Battle Aim Mode", if (settings.reticleAiming) "AIM: RETICLE+FIRE" else "AIM: TAP-FIRE"))
-                out.add(specFor(UiControlId.SETTINGS_DOCK_SIDE, ControlTier.TIER3_TEXT_CTA, "Toggle Dock Handedness", if (settings.leftHandedDock) "DOCK: LEFT HAND" else "DOCK: RIGHT HAND"))
-                out.add(specFor(UiControlId.SETTINGS_SFX, ControlTier.TIER3_TEXT_CTA, "Toggle Sound Effects", if (settings.sfxEnabled) "SFX: ON" else "SFX: OFF"))
-                out.add(specFor(UiControlId.SETTINGS_MUSIC, ControlTier.TIER3_TEXT_CTA, "Toggle Music", if (settings.musicEnabled) "MUSIC: ON" else "MUSIC: OFF"))
-                out.add(specFor(UiControlId.SETTINGS_VOICE, ControlTier.TIER3_TEXT_CTA, "Toggle Announcer Voice", if (settings.voiceEnabled) "VOICE: ON" else "VOICE: OFF"))
-                out.add(specFor(UiControlId.SETTINGS_HAPTICS, ControlTier.TIER3_TEXT_CTA, "Toggle Haptic Feedback", if (settings.hapticsEnabled) "HAPTICS: ON" else "HAPTICS: OFF"))
-                out.add(specFor(UiControlId.SETTINGS_REDUCED_MOTION, ControlTier.TIER3_TEXT_CTA, "Toggle Reduced Motion", if (settings.reducedMotion) "REDUCED MOTION: ON" else "REDUCED MOTION: OFF"))
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_WALL_MODE,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.tapPlaceWalls) "Wall Placement Mode: Tap-Place" else "Wall Placement Mode: Trackpad",
+                        if (settings.tapPlaceWalls) "WALLS: TAP-PLACE" else "WALLS: TRACKPAD",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_AIM_MODE,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.reticleAiming) "Battle Aim Mode: Reticle and Fire" else "Battle Aim Mode: Tap to Fire",
+                        if (settings.reticleAiming) "AIM: RETICLE+FIRE" else "AIM: TAP-FIRE",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_DOCK_SIDE,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.leftHandedDock) "Dock Side: Left Hand" else "Dock Side: Right Hand",
+                        if (settings.leftHandedDock) "DOCK: LEFT HAND" else "DOCK: RIGHT HAND",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_SFX,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.sfxEnabled) "Sound Effects: On" else "Sound Effects: Off",
+                        "SFX",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_MUSIC,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.musicEnabled) "Music: On" else "Music: Off",
+                        "MUSIC",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_VOICE,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.voiceEnabled) "Announcer Voice: On" else "Announcer Voice: Off",
+                        "VOICE",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_HAPTICS,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.hapticsEnabled) "Haptic Feedback: On" else "Haptic Feedback: Off",
+                        "HAPTICS",
+                    ),
+                )
+                out.add(
+                    specFor(
+                        UiControlId.SETTINGS_REDUCED_MOTION,
+                        ControlTier.TIER3_TEXT_CTA,
+                        if (settings.reducedMotion) "Reduced Motion: On" else "Reduced Motion: Off",
+                        "REDUCED MOTION",
+                    ),
+                )
                 out.add(specFor(UiControlId.SETTINGS_ABOUT, ControlTier.TIER2_ICON_LABEL, "About Iron Quay", "ABOUT"))
                 out.add(specFor(UiControlId.SETTINGS_RESET_BEST, ControlTier.TIER3_TEXT_CTA, "Reset Best Records", "RESET BEST"))
             }
@@ -598,13 +654,13 @@ class HarborViewportLayout {
     private fun recomputeAllModals(activeModal: ActiveModal) {
         modalCards[ActiveModal.NONE.ordinal].set(0f, 0f, 0f, 0f)
 
-        // 1. PAUSE modal (400 x 408)
-        val pauseCard = setCenteredCard(ActiveModal.PAUSE, 400f, 408f)
+        // 1. PAUSE modal (400 x 440) with balanced icon + numeral stat pills below title
+        val pauseCard = setCenteredCard(ActiveModal.PAUSE, 400f, 440f)
         val pauseBtnW = 320f
         val pauseBtnH = 52f
         val pauseBtnGap = 12f
         val pauseBtnX = pauseCard.centerX - pauseBtnW * 0.5f
-        var py = pauseCard.y + pauseCard.h - 76f - pauseBtnH
+        var py = pauseCard.y + pauseCard.h - 108f - pauseBtnH
         rectOf(UiControlId.PAUSE_RESUME).set(pauseBtnX, py, pauseBtnW, pauseBtnH)
         py -= pauseBtnH + pauseBtnGap
         rectOf(UiControlId.PAUSE_RETRY).set(pauseBtnX, py, pauseBtnW, pauseBtnH)
@@ -807,5 +863,19 @@ class HarborViewportLayout {
             cooldownSeconds == 1 -> "Skip Wall Piece (1 second cooldown)"
             else -> "Skip Wall Piece ($cooldownSeconds seconds cooldown)"
         }
+
+        fun endOfRunStatsContentDescription(
+            mapName: String,
+            wave: Int,
+            totalWaves: Int,
+            score: Int,
+            bestScore: Int,
+            shipsSunk: Int,
+            sappersKilled: Int,
+        ): String =
+            "$mapName. Wave $wave of $totalWaves. Score $score. Best $bestScore. Ships sunk: $shipsSunk. Sappers defeated: $sappersKilled."
+
+        fun helpLegendContentDescription(): String =
+            "How to play: Claim a Keep. Arm cannons in ${Tuning.ARM_SECONDS.toInt()} seconds. Battle the fleet. Repair breaches in ${Tuning.repairDuration(1).toInt()} down to ${Tuning.repairDuration(Tuning.TOTAL_WAVES).toInt()} seconds. Cardinal wall edges seal courtyards; diagonal corners leak."
     }
 }

@@ -613,6 +613,180 @@ class UiIconControlsTest {
     }
 
     @Test
+    fun helpLegendSettingsSwitchesAndModalStatPillsReplaceProseAndUseNonColorCues() {
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+            dir = requireNotNull(dir.parentFile)
+        }
+        val hudFile = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay/ui/IronQuayHudAndModals.kt")
+        assertTrue("Expected IronQuayHudAndModals.kt to exist", hudFile.exists())
+        val src = hudFile.readText()
+
+        // HELP modal: visual 2-column legend teaching exact Top HUD & Dock icons; zero drawHelpLine prose.
+        assertFalse("drawHelpLine prose helper must be removed", src.contains("drawHelpLine("))
+        val helpShapesFn = src.substringAfter("private fun drawHelpLegendShapes(").substringBefore("private fun drawHelpLegendText(")
+        val helpTextFn = src.substringAfter("private fun drawHelpLegendText(").substringBefore("private fun drawModalButtonShape(")
+        for (glyph in listOf(
+            "drawTargetRing",
+            "drawCastleKeep",
+            "drawCannonTopDown",
+            "drawBattleSalvo",
+            "drawWallRepair",
+            "drawClock",
+            "drawCardinalAirtightDiagram",
+            "drawDiagonalLeakDiagram",
+        )) {
+            assertTrue("HELP legend must draw $glyph", helpShapesFn.contains(glyph))
+        }
+        assertTrue("HELP legend must derive ARM timer from Tuning.ARM_SECONDS", helpTextFn.contains("Tuning.ARM_SECONDS"))
+        assertTrue("HELP legend must derive REPAIR timer from Tuning.repairDuration", helpTextFn.contains("Tuning.repairDuration"))
+
+        // SETTINGS modal: leading zero-alloc icons for all 8 toggles + non-color pill toggle switch.
+        val modalBtnFn = src.substringAfter("private fun drawModalButtonShape(").substringBefore("private fun isSettingsToggleId(")
+        for (iconCall in listOf(
+            "drawWallModeIcon",
+            "drawCrosshair",
+            "drawDockSideIcon",
+            "drawSpeaker",
+            "drawMusicNote",
+            "drawVoiceWave",
+            "drawHapticsPulse",
+            "drawReducedMotion",
+            "drawInfoBadge",
+            "drawToggleSwitch",
+        )) {
+            assertTrue("drawModalButtonShape must draw $iconCall", modalBtnFn.contains(iconCall))
+        }
+        assertTrue("SETTINGS_ABOUT must retain leading info icon", modalBtnFn.contains("UiControlId.SETTINGS_ABOUT -> IronQuayIcons.drawInfoBadge"))
+        val toggleIdFn = src.substringAfter("private fun isSettingsToggleId(").substringBefore("private fun drawIconButtonShape(")
+        for (toggleId in listOf(
+            "SETTINGS_WALL_MODE",
+            "SETTINGS_AIM_MODE",
+            "SETTINGS_DOCK_SIDE",
+            "SETTINGS_SFX",
+            "SETTINGS_MUSIC",
+            "SETTINGS_VOICE",
+            "SETTINGS_HAPTICS",
+            "SETTINGS_REDUCED_MOTION",
+        )) {
+            assertTrue("isSettingsToggleId must include $toggleId", toggleIdFn.contains(toggleId))
+        }
+
+        // Toggle switch non-color cue verification (thumb position + checkmark/dash glyph).
+        val iconsFile = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay/ui/IronQuayIcons.kt")
+        val iconsSrc = iconsFile.readText()
+        val switchFn = iconsSrc.substringAfter("fun drawToggleSwitch(").substringBefore("fun drawCardinalAirtightDiagram(")
+        assertTrue("drawToggleSwitch must draw checkmark when enabled", switchFn.contains("drawCheckmark"))
+        assertTrue("drawToggleSwitch must shift thumb based on enabled state", switchFn.contains("cx + offset") && switchFn.contains("cx - offset"))
+
+        // PAUSE / VICTORY / OVERRUN stat pills replace prose status lines.
+        val modalFn = src.substringAfter("private fun renderModal(").substringBefore("private fun drawPauseStatsShapes(")
+        assertFalse("PAUSE modal must not render legacy ' - PTS ' string", modalFn.contains("\" - PTS \""))
+        val pauseShapesFn = src.substringAfter("private fun drawPauseStatsShapes(").substringBefore("private fun drawPauseStatsText(")
+        assertTrue("PAUSE stat pills must draw wave flag", pauseShapesFn.contains("drawWaveFlag"))
+        assertTrue("PAUSE stat pills must draw score star", pauseShapesFn.contains("drawStar"))
+
+        val endShapesFn = src.substringAfter("private fun drawEndOfRunStatsShapes(").substringBefore("private fun drawEndOfRunStatsText(")
+        val endTextFn = src.substringAfter("private fun drawEndOfRunStatsText(").substringBefore("private fun drawHelpLegendShapes(")
+        for (glyph in listOf("drawWaveFlag", "drawStar", "drawShipBadge", "drawSapperBadge")) {
+            assertTrue("End-of-run stat pills must draw $glyph", endShapesFn.contains(glyph))
+        }
+        for (forbidden in listOf("\"SCORE: \"", "\"BEST: \"", "\"SHIPS SUNK: \"", "\"SAPPERS: \"", "\" - WAVE \"")) {
+            assertFalse("End-of-run stats must not render legacy prose $forbidden", endTextFn.contains(forbidden))
+        }
+
+        // Stateful SETTINGS contentDescriptions and modal summary descriptions.
+        val layout = HarborViewportLayout()
+        val controls = mutableListOf<UiControlSpec>()
+        val offSettings = IronQuaySettings(
+            tapPlaceWalls = false,
+            reticleAiming = false,
+            leftHandedDock = false,
+            sfxEnabled = false,
+            musicEnabled = false,
+            voiceEnabled = false,
+            hapticsEnabled = false,
+            reducedMotion = false,
+        )
+        layout.collectActiveControls(HarborPhase.PAUSED, ActiveModal.SETTINGS, offSettings, controls)
+        assertEquals("Wall Placement Mode: Trackpad", controls.first { it.id == UiControlId.SETTINGS_WALL_MODE }.contentDescription)
+        assertEquals("Battle Aim Mode: Tap to Fire", controls.first { it.id == UiControlId.SETTINGS_AIM_MODE }.contentDescription)
+        assertEquals("Dock Side: Right Hand", controls.first { it.id == UiControlId.SETTINGS_DOCK_SIDE }.contentDescription)
+        assertEquals("Sound Effects: Off", controls.first { it.id == UiControlId.SETTINGS_SFX }.contentDescription)
+        assertEquals("Music: Off", controls.first { it.id == UiControlId.SETTINGS_MUSIC }.contentDescription)
+        assertEquals("Announcer Voice: Off", controls.first { it.id == UiControlId.SETTINGS_VOICE }.contentDescription)
+        assertEquals("Haptic Feedback: Off", controls.first { it.id == UiControlId.SETTINGS_HAPTICS }.contentDescription)
+        assertEquals("Reduced Motion: Off", controls.first { it.id == UiControlId.SETTINGS_REDUCED_MOTION }.contentDescription)
+
+        val onSettings = IronQuaySettings(
+            tapPlaceWalls = true,
+            reticleAiming = true,
+            leftHandedDock = true,
+            sfxEnabled = true,
+            musicEnabled = true,
+            voiceEnabled = true,
+            hapticsEnabled = true,
+            reducedMotion = true,
+        )
+        layout.collectActiveControls(HarborPhase.PAUSED, ActiveModal.SETTINGS, onSettings, controls)
+        assertEquals("Wall Placement Mode: Tap-Place", controls.first { it.id == UiControlId.SETTINGS_WALL_MODE }.contentDescription)
+        assertEquals("Battle Aim Mode: Reticle and Fire", controls.first { it.id == UiControlId.SETTINGS_AIM_MODE }.contentDescription)
+        assertEquals("Dock Side: Left Hand", controls.first { it.id == UiControlId.SETTINGS_DOCK_SIDE }.contentDescription)
+        assertEquals("Sound Effects: On", controls.first { it.id == UiControlId.SETTINGS_SFX }.contentDescription)
+        assertEquals("Music: On", controls.first { it.id == UiControlId.SETTINGS_MUSIC }.contentDescription)
+        assertEquals("Announcer Voice: On", controls.first { it.id == UiControlId.SETTINGS_VOICE }.contentDescription)
+        assertEquals("Haptic Feedback: On", controls.first { it.id == UiControlId.SETTINGS_HAPTICS }.contentDescription)
+        assertEquals("Reduced Motion: On", controls.first { it.id == UiControlId.SETTINGS_REDUCED_MOTION }.contentDescription)
+
+        assertTrue(HarborViewportLayout.helpLegendContentDescription().contains("${Tuning.ARM_SECONDS.toInt()} seconds"))
+        assertTrue(
+            HarborViewportLayout.endOfRunStatsContentDescription("Bay of Brass", 3, 5, 1250, 2400, 14, 3)
+                .contains("Ships sunk: 14"),
+        )
+
+        // WCAG contrast for toggle switch, active row fill, and Help diagram badges.
+        val switchAndBadgeTextPairs = listOf(
+            "TEXT_PRIMARY on activeToggle (0x175E59)" to (IronQuayPaletteHex.TEXT_PRIMARY to 0x175E59),
+            "HUD_BG on thumbOn (TEXT_PRIMARY)" to (IronQuayPaletteHex.HUD_BG to IronQuayPaletteHex.TEXT_PRIMARY),
+            "HUD_BG on thumbOff (TEXT_MUTED)" to (IronQuayPaletteHex.HUD_BG to IronQuayPaletteHex.TEXT_MUTED),
+            "HUD_BG on Help green badge (ACCENT_SUCCESS)" to (IronQuayPaletteHex.HUD_BG to IronQuayPaletteHex.ACCENT_SUCCESS),
+            "HUD_BG on Help red badge (ACCENT_DANGER)" to (IronQuayPaletteHex.HUD_BG to IronQuayPaletteHex.ACCENT_DANGER),
+        )
+        for ((label, pair) in switchAndBadgeTextPairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG contrast for $label was ${"%.2f".format(ratio)}:1 (< 4.5:1)", ratio >= 4.5)
+        }
+        val switchUiPairs = listOf(
+            "thumbOn on trackOnFill (ACTION_SUCCESS_BG)" to (IronQuayPaletteHex.TEXT_PRIMARY to IronQuayPaletteHex.ACTION_SUCCESS_BG),
+            "trackOnBorder on activeToggle (0x175E59)" to (IronQuayPaletteHex.ACCENT_SUCCESS to 0x175E59),
+            "trackOffBorder on CARD_ROW" to (IronQuayPaletteHex.TEXT_MUTED to IronQuayPaletteHex.CARD_ROW),
+            "thumbOff on trackOffFill (HUD_BG)" to (IronQuayPaletteHex.TEXT_MUTED to IronQuayPaletteHex.HUD_BG),
+        )
+        for ((label, pair) in switchUiPairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG UI contrast for $label was ${"%.2f".format(ratio)}:1 (< 3.0:1)", ratio >= 3.0)
+        }
+
+        // Verify PAUSE stat pill row clears title & PAUSE_RESUME on both viewports.
+        for (vp in viewports) {
+            layout.recompute(
+                worldW = vp.worldW,
+                worldH = vp.worldH,
+                safeTop = vp.safeTop,
+                safeBottom = vp.safeBottom,
+                safeLeft = vp.safeLeft,
+                safeRight = vp.safeRight,
+                modal = ActiveModal.PAUSE,
+            )
+            val pauseCard = layout.modalCardRectFor(ActiveModal.PAUSE)
+            val resumeTop = layout.rectOf(UiControlId.PAUSE_RESUME).y + layout.rectOf(UiControlId.PAUSE_RESUME).h
+            val pillBottom = pauseCard.y + pauseCard.h - 94f
+            assertTrue("PAUSE stat pills must clear RESUME button on ${vp.name}", pillBottom - resumeTop >= 12f)
+            assertTrue("PAUSE card must fit inside safeHeight on ${vp.name}", pauseCard.h <= layout.safeHeight - 16f + 0.01f)
+        }
+    }
+
+    @Test
     fun hotPathControlCollectionAndCannonPadListingReusePooledObjects() {
         val layout = HarborViewportLayout()
         val settings = IronQuaySettings()
