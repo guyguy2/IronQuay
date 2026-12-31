@@ -21,6 +21,12 @@ object IronQuayIcons {
     private val STAR_COS = FloatArray(10) { i -> cos((90.0 + i * 36.0) * PI / 180.0).toFloat() }
     private val STAR_SIN = FloatArray(10) { i -> sin((90.0 + i * 36.0) * PI / 180.0).toFloat() }
 
+    private val SALVO_COS = FloatArray(16) { i -> cos((22.5 + i * 22.5) * PI / 180.0).toFloat() }
+    private val SALVO_SIN = FloatArray(16) { i -> sin((22.5 + i * 22.5) * PI / 180.0).toFloat() }
+
+    private val WAVE_X = FloatArray(9) { i -> -8.8f + i * 2.2f }
+    private val WAVE_Y = FloatArray(9) { i -> -6.8f + sin(i * (PI / 2.0)).toFloat() * 1.9f }
+
     fun drawPauseBars(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
         val barW = 4.8f * scale
         val barH = 16.5f * scale
@@ -173,21 +179,40 @@ object IronQuayIcons {
         IronQuayUiPrimitives.drawBorderedRect(shapes, cx - u * 1.1f, cy - u * 1.1f, u * 2.2f, u * 1.1f, r, fill, outline, 1.2f * scale)
     }
 
-    /** Brass artillery cannon turret glyph. */
+    /** Top-down naval artillery cannon with wheeled carriage, tapered barrel, and flared muzzle. */
     fun drawCannonTopDown(shapes: ShapeRenderer, cx: Float, cy: Float, brassColor: Color, inkColor: Color, scale: Float = 1f) {
+        val s = scale
+        // Subtle ink outline behind the carriage wheels and barrel for crisp figure-ground pop.
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 7.4f * s, cy - 8.6f * s, 9.4f * s, 17.2f * s, 2.0f * s, inkColor)
         shapes.color = inkColor
-        shapes.circle(cx - 1.2f * scale, cy, 7.6f * scale, 16)
-        shapes.color = brassColor
-        shapes.circle(cx - 1.2f * scale, cy, 5.8f * scale, 16)
+        shapes.circle(cx - 8.4f * s, cy, 3.1f * s, 10)
         drawQuad(
             shapes,
-            cx, cy - 3.0f * scale,
-            cx + 10.6f * scale, cy - 2.3f * scale,
-            cx + 10.6f * scale, cy + 2.3f * scale,
-            cx, cy + 3.0f * scale,
+            cx - 6.8f * s, cy - 5.2f * s,
+            cx + 7.4f * s, cy - 3.7f * s,
+            cx + 7.4f * s, cy + 3.7f * s,
+            cx - 6.8f * s, cy + 5.2f * s,
         )
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx + 6.0f * s, cy - 4.7f * s, 4.8f * s, 9.4f * s, 1.3f * s, inkColor)
+
+        // Top and bottom carriage wheels flanking the barrel.
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 6.4f * s, cy - 7.7f * s, 7.6f * s, 3.1f * s, 1.1f * s, brassColor)
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 6.4f * s, cy + 4.6f * s, 7.6f * s, 3.1f * s, 1.1f * s, brassColor)
+        // Rear cascabel knob.
+        shapes.color = brassColor
+        shapes.circle(cx - 8.4f * s, cy, 2.2f * s, 10)
+        // Tapered artillery barrel + flared muzzle collar.
+        drawQuad(
+            shapes,
+            cx - 6.8f * s, cy - 4.1f * s,
+            cx + 6.8f * s, cy - 2.6f * s,
+            cx + 6.8f * s, cy + 2.6f * s,
+            cx - 6.8f * s, cy + 4.1f * s,
+        )
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx + 6.6f * s, cy - 3.8f * s, 3.4f * s, 7.6f * s, 1.0f * s, brassColor)
+        // Subtle breech band separator.
         shapes.color = inkColor
-        shapes.circle(cx - 1.2f * scale, cy, 2.2f * scale, 10)
+        shapes.rect(cx - 3.2f * s, cy - 3.6f * s, 1.3f * s, 7.2f * s)
     }
 
     /** Crenelated castle keep glyph. */
@@ -303,6 +328,236 @@ object IronQuayIcons {
             shapes.color = cutout
             drawStarShape(shapes, cx, cy, rOut * 0.62f, rIn * 0.56f)
         }
+    }
+
+    /** Bursting artillery shell / salvo blast glyph for `BATTLE` phase indicator. */
+    fun drawBattleSalvo(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        burstColor: Color,
+        coreColor: Color,
+        cutoutColor: Color,
+        scale: Float = 1f,
+    ) {
+        val rLong = 10.8f * scale
+        val rMid = 8.4f * scale
+        val rIn = 4.6f * scale
+        shapes.color = burstColor
+        for (i in 0 until 16) {
+            val next = (i + 1) % 16
+            val r1 = when {
+                i % 4 == 0 -> rLong
+                i % 2 == 0 -> rMid
+                else -> rIn
+            }
+            val r2 = when {
+                next % 4 == 0 -> rLong
+                next % 2 == 0 -> rMid
+                else -> rIn
+            }
+            shapes.triangle(
+                cx, cy,
+                cx + SALVO_COS[i] * r1, cy + SALVO_SIN[i] * r1,
+                cx + SALVO_COS[next] * r2, cy + SALVO_SIN[next] * r2,
+            )
+        }
+        shapes.color = cutoutColor
+        shapes.circle(cx, cy, 4.3f * scale, 14)
+        shapes.color = coreColor
+        shapes.circle(cx, cy, 2.5f * scale, 12)
+    }
+
+    /** Running-bond brick wall overlaid with a masonry trowel for `REPAIR` phase indicator. */
+    fun drawWallRepair(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        wallColor: Color,
+        toolColor: Color,
+        inkColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        // Dark mortar backing behind the 3-course brick wall.
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 10.4f * s, cy - 8.2f * s, 16.0f * s, 12.6f * s, 1.4f * s, inkColor)
+        shapes.color = wallColor
+        // Bottom course: 2 bricks.
+        shapes.rect(cx - 9.4f * s, cy - 7.2f * s, 6.5f * s, 2.9f * s)
+        shapes.rect(cx - 1.9f * s, cy - 7.2f * s, 6.5f * s, 2.9f * s)
+        // Middle course: offset running bond.
+        shapes.rect(cx - 9.4f * s, cy - 3.3f * s, 3.0f * s, 2.9f * s)
+        shapes.rect(cx - 5.4f * s, cy - 3.3f * s, 6.5f * s, 2.9f * s)
+        shapes.rect(cx + 2.1f * s, cy - 3.3f * s, 2.5f * s, 2.9f * s)
+        // Top course: 2 bricks.
+        shapes.rect(cx - 9.4f * s, cy + 0.6f * s, 6.5f * s, 2.9f * s)
+        shapes.rect(cx - 1.9f * s, cy + 0.6f * s, 6.5f * s, 2.9f * s)
+
+        // Bold diagonal masonry trowel in upper-right quadrant with ink halo.
+        shapes.color = inkColor
+        drawThickLine(shapes, cx - 1.8f * s, cy - 3.2f * s, cx + 2.6f * s, cy + 1.2f * s, 4.4f * s)
+        drawQuad(
+            shapes,
+            cx + 0.4f * s, cy + 2.0f * s,
+            cx + 4.4f * s, cy - 2.0f * s,
+            cx + 10.6f * s, cy + 8.6f * s,
+            cx + 1.8f * s, cy + 3.4f * s,
+        )
+        shapes.color = toolColor
+        drawThickLine(shapes, cx - 1.4f * s, cy - 2.8f * s, cx + 2.6f * s, cy + 1.2f * s, 2.4f * s)
+        shapes.triangle(
+            cx + 1.6f * s, cy + 2.2f * s,
+            cx + 4.4f * s, cy - 0.6f * s,
+            cx + 9.4f * s, cy + 7.6f * s,
+        )
+        shapes.triangle(
+            cx + 1.6f * s, cy + 2.2f * s,
+            cx + 9.4f * s, cy + 7.6f * s,
+            cx + 2.6f * s, cy + 3.2f * s,
+        )
+    }
+
+    /** Clean stopwatch dial glyph for phase countdown timer. */
+    fun drawClock(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        cutout: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val bodyY = cy - 0.9f * s
+        shapes.color = color
+        // Top crown stem and button.
+        shapes.rect(cx - 1.3f * s, bodyY + 8.2f * s, 2.6f * s, 2.0f * s)
+        IronQuayUiPrimitives.drawRoundedRectFilled(shapes, cx - 2.9f * s, bodyY + 9.5f * s, 5.8f * s, 2.2f * s, 1.0f * s, color)
+        // Outer rim + inner dial cutout.
+        shapes.circle(cx, bodyY, 9.2f * s, 22)
+        shapes.color = cutout
+        shapes.circle(cx, bodyY, 6.7f * s, 20)
+        // 4 cardinal ticks + hands (12 and ~2 o'clock) + pivot.
+        shapes.color = color
+        shapes.rect(cx - 0.7f * s, bodyY + 4.9f * s, 1.4f * s, 1.6f * s)
+        shapes.rect(cx - 0.7f * s, bodyY - 6.5f * s, 1.4f * s, 1.6f * s)
+        shapes.rect(cx + 4.9f * s, bodyY - 0.7f * s, 1.6f * s, 1.4f * s)
+        shapes.rect(cx - 6.5f * s, bodyY - 0.7f * s, 1.6f * s, 1.4f * s)
+        drawThickLine(shapes, cx, bodyY, cx, bodyY + 4.4f * s, 2.0f * s)
+        drawThickLine(shapes, cx, bodyY, cx + 3.6f * s, bodyY + 1.9f * s, 2.0f * s)
+        shapes.circle(cx, bodyY, 1.5f * s, 8)
+    }
+
+    /** Naval pennant above a sinusoidal wave crest for the Wave counter pill. */
+    fun drawWaveFlag(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        poleColor: Color,
+        flagColor: Color,
+        waveColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        val mastX = cx - 6.4f * s
+        // Billowing naval pennant.
+        shapes.color = flagColor
+        shapes.triangle(
+            mastX + 0.8f * s, cy + 8.6f * s,
+            mastX + 0.8f * s, cy + 0.4f * s,
+            cx + 8.8f * s, cy + 4.5f * s,
+        )
+        // Vertical mast and finial.
+        shapes.color = poleColor
+        shapes.rect(mastX - 1.1f * s, cy - 4.4f * s, 2.2f * s, 13.6f * s)
+        shapes.circle(mastX, cy + 9.4f * s, 1.6f * s, 8)
+        // Ocean wave crest along the base (precomputed table, zero trig calls).
+        shapes.color = waveColor
+        val thick = 2.3f * s
+        for (i in 0 until WAVE_X.size - 1) {
+            val x0 = cx + WAVE_X[i] * s
+            val y0 = cy + WAVE_Y[i] * s
+            val x1 = cx + WAVE_X[i + 1] * s
+            val y1 = cy + WAVE_Y[i + 1] * s
+            drawThickLine(shapes, x0, y0, x1, y1, thick)
+        }
+        shapes.circle(cx + WAVE_X[0] * s, cy + WAVE_Y[0] * s, thick * 0.5f, 6)
+        shapes.circle(cx + WAVE_X[WAVE_X.lastIndex] * s, cy + WAVE_Y[WAVE_Y.lastIndex] * s, thick * 0.5f, 6)
+    }
+
+    /** Minimal side-profile naval hull + sail badge for dock and modal reuse. */
+    fun drawShipBadge(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        hullColor: Color,
+        sailColor: Color,
+        inkColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        // Mast and ink backing behind hull/sails.
+        shapes.color = inkColor
+        shapes.rect(cx - 1.4f * s, cy - 2.0f * s, 2.4f * s, 11.4f * s)
+        drawQuad(
+            shapes,
+            cx - 10.6f * s, cy - 1.2f * s,
+            cx + 11.0f * s, cy + 0.0f * s,
+            cx + 7.4f * s, cy - 7.8f * s,
+            cx - 8.2f * s, cy - 7.8f * s,
+        )
+        // Hull silhouette.
+        shapes.color = hullColor
+        drawQuad(
+            shapes,
+            cx - 9.0f * s, cy - 2.3f * s,
+            cx + 9.4f * s, cy - 1.2f * s,
+            cx + 6.4f * s, cy - 6.6f * s,
+            cx - 7.0f * s, cy - 6.6f * s,
+        )
+        // Mainsail and forward jib sail.
+        shapes.color = sailColor
+        shapes.triangle(
+            cx - 1.2f * s, cy + 8.8f * s,
+            cx - 1.2f * s, cy - 0.2f * s,
+            cx - 7.8f * s, cy + 0.8f * s,
+        )
+        shapes.triangle(
+            cx + 0.8f * s, cy + 7.6f * s,
+            cx + 0.8f * s, cy + 0.0f * s,
+            cx + 7.6f * s, cy + 0.6f * s,
+        )
+    }
+
+    /** Minimal Shore Sapper badge matching the in-world corsair sapper silhouette. */
+    fun drawSapperBadge(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        bodyColor: Color,
+        packColor: Color,
+        sparkColor: Color,
+        inkColor: Color,
+        scale: Float = 1f,
+    ) {
+        val s = scale
+        // Round ink-rimmed sapper torso/head.
+        shapes.color = inkColor
+        shapes.circle(cx - 0.8f * s, cy - 3.0f * s, 6.4f * s, 14)
+        shapes.color = bodyColor
+        shapes.circle(cx - 0.8f * s, cy - 3.0f * s, 5.0f * s, 14)
+        // Banded timber powder pack.
+        IronQuayUiPrimitives.drawBorderedRect(
+            shapes,
+            cx - 5.2f * s, cy + 0.6f * s,
+            8.8f * s, 5.8f * s,
+            1.2f * s, packColor, inkColor, 1.3f * s,
+        )
+        shapes.color = inkColor
+        shapes.rect(cx - 5.2f * s, cy + 3.0f * s, 8.8f * s, 1.3f * s)
+        // Lit fuse line + glowing spark.
+        drawThickLine(shapes, cx + 3.2f * s, cy + 4.8f * s, cx + 6.0f * s, cy + 7.6f * s, 1.8f * s)
+        shapes.color = sparkColor
+        shapes.circle(cx + 6.2f * s, cy + 7.8f * s, 3.0f * s, 10)
     }
 
     private fun drawStarShape(shapes: ShapeRenderer, cx: Float, cy: Float, rOut: Float, rIn: Float) {

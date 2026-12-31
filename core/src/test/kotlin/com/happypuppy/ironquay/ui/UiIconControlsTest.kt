@@ -329,11 +329,62 @@ class UiIconControlsTest {
             "hudBorder on hudBg" to (theme.hudBorderHex to theme.hudBgHex),
             "hudBorder on hudCardRow" to (theme.hudBorderHex to theme.hudCardRowHex),
             "phaseStepActiveBorder on hudBg" to (theme.phaseStepActiveBorderHex to theme.hudBgHex),
+            "brassWallBright on phaseStepActiveBg" to (theme.brassWallBrightHex to theme.phaseStepActiveBgHex),
+            "wallHighlight on phaseStepActiveBg" to (theme.wallHighlightHex to theme.phaseStepActiveBgHex),
+            "brassWallBright on hudSecondaryBg" to (theme.brassWallBrightHex to theme.hudSecondaryBgHex),
+            "brassWallBright on hudCardRow" to (theme.brassWallBrightHex to theme.hudCardRowHex),
+            "textPrimary on ACTION_DANGER_BG" to (theme.textPrimaryHex to IronQuayPaletteHex.ACTION_DANGER_BG),
         )
         for ((label, pair) in themePairs) {
             val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
             assertTrue("WCAG contrast for Mediterranean $label was ${"%.2f".format(ratio)}:1 (< 4.5:1)", ratio >= 4.5)
         }
+
+        // Graphical UI highlight contrasts (>= 3.0:1).
+        val uiHighlightPairs = listOf(
+            "hudAccent on hudSecondaryBg (wave crest)" to (theme.hudAccentHex to theme.hudSecondaryBgHex),
+            "hudBorder on hudBg (chevrons)" to (theme.hudBorderHex to theme.hudBgHex),
+            "phaseStepActiveBorder on hudBg (active ring)" to (theme.phaseStepActiveBorderHex to theme.hudBgHex),
+        )
+        for ((label, pair) in uiHighlightPairs) {
+            val ratio = WcagContrast.contrastRatio(pair.first, pair.second)
+            assertTrue("WCAG UI contrast for Mediterranean $label was ${"%.2f".format(ratio)}:1 (< 3.0:1)", ratio >= 3.0)
+        }
+    }
+
+    @Test
+    fun topHudAndTitleSubtitleContainNoLegacyTextLabels() {
+        var dir = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (dir.parentFile != null && !File(dir, "settings.gradle.kts").exists()) {
+            dir = requireNotNull(dir.parentFile)
+        }
+        val hudFile = File(dir, "core/src/main/kotlin/com/happypuppy/ironquay/ui/IronQuayHudAndModals.kt")
+        assertTrue("Expected IronQuayHudAndModals.kt to exist", hudFile.exists())
+        val src = hudFile.readText()
+
+        val titleFn = src.substringAfter("private fun renderTitleScreen(").substringBefore("private fun renderTopHudBar(")
+        assertFalse("Title subtitle must not render ARM > BATTLE > REPAIR text", titleFn.contains("\"ARM > BATTLE > REPAIR\""))
+
+        val topHudFn = src.substringAfter("private fun renderTopHudBar(").substringBefore("private fun renderContextualDock(")
+        for (forbidden in listOf("\"W\"", "\"ARM\"", "\"BATTLE\"", "\"REPAIR\"", "\"PTS \"")) {
+            assertFalse("renderTopHudBar must not contain $forbidden text label", topHudFn.contains(forbidden))
+        }
+
+        val timerFn = src.substringAfter("private fun formatCompactPhaseTimer(").substringBefore("private fun isDockControlId(")
+        for (forbidden in listOf("\"ARM \"", "\"BTL \"", "\"REP \"")) {
+            assertFalse("formatCompactPhaseTimer must not contain $forbidden text label", timerFn.contains(forbidden))
+        }
+        assertTrue("formatCompactPhaseTimer must format seconds with lowercase 's'", timerFn.contains(".append('s')"))
+        assertTrue("formatCompactPhaseTimer must preserve KEEP state", timerFn.contains("\"KEEP\""))
+
+        // Readout content descriptions remain accurate and non-blank.
+        assertEquals("Wave 2 of 5", HarborViewportLayout.waveContentDescription(2, 5))
+        assertEquals("Phase: Arm cannons (1 of 3)", HarborViewportLayout.phaseStripContentDescription(HarborPhase.ARM))
+        assertEquals("Phase: Battle fleet (2 of 3)", HarborViewportLayout.phaseStripContentDescription(HarborPhase.BATTLE))
+        assertEquals("Phase: Repair walls (3 of 3)", HarborViewportLayout.phaseStripContentDescription(HarborPhase.REPAIR))
+        assertEquals("Repair timer: 14 seconds remaining", HarborViewportLayout.timerContentDescription(HarborPhase.REPAIR, 14))
+        assertEquals("Enclosed keeps: 2 of 3", HarborViewportLayout.castlesContentDescription(2, 3))
+        assertEquals("Score: 1250 points", HarborViewportLayout.scoreContentDescription(1250))
     }
 
     @Test
@@ -374,9 +425,12 @@ class UiIconControlsTest {
                 val gap = outerPills[i + 1].x - (outerPills[i].x + outerPills[i].w)
                 assertTrue("Outer HUD pill gap[$i] = $gap < 8 on $ctx", gap >= Tuning.MIN_CONTROL_GAP - 0.01f)
             }
+            assertTrue("Score pill must remain balanced (<= 152u) on $ctx, got ${layout.hudScorePillRect.w}", layout.hudScorePillRect.w <= 152.01f)
 
             val steps = listOf(layout.hudPhaseStep0Rect, layout.hudPhaseStep1Rect, layout.hudPhaseStep2Rect)
             for (step in steps) {
+                assertTrue("Step icon pill width >= 44 on $ctx, got ${step.w}", step.w >= 44f)
+                assertTrue("Step icon pill height >= 28 on $ctx, got ${step.h}", step.h >= 28f)
                 assertTrue(
                     "Step $step outside strip ${layout.hudPhaseStripRect} on $ctx",
                     step.x >= layout.hudPhaseStripRect.x - 0.01f &&
@@ -384,6 +438,10 @@ class UiIconControlsTest {
                         step.y >= layout.hudPhaseStripRect.y - 0.01f &&
                         step.y + step.h <= layout.hudPhaseStripRect.y + layout.hudPhaseStripRect.h + 0.01f,
                 )
+            }
+            for (i in 0 until steps.size - 1) {
+                val stepGap = steps[i + 1].x - (steps[i].x + steps[i].w)
+                assertTrue("Step chevron gap[$i] = $stepGap < 14 on $ctx", stepGap >= 14f - 0.01f)
             }
             for (i in steps.indices) {
                 for (j in i + 1 until steps.size) {

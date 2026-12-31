@@ -317,26 +317,30 @@ class HarborViewportLayout {
     fun modalCardRectFor(modal: ActiveModal): HitRect = modalCards[modal.ordinal]
 
     /**
-     * Computes all non-overlapping Top HUD Bar pills (`Wave`, `ARM > BATTLE > REPAIR` strip,
-     * `Timer`, `Castles`, `Score`) inside [topBarInfoRect] with zero heap allocations and >= 8u gaps.
+     * Computes all non-overlapping Top HUD Bar pills (`Wave`, icon-only 3-phase progression strip,
+     * `Timer`, `Castles`, `Score`) inside [topBarInfoRect] with zero heap allocations and generous
+     * breathing room across both `960x540` and `1120x540`.
      */
     fun computeTopBarHudPills() {
         val info = topBarInfoRect
         val pillH = 40f
         val pillY = barY + (barH - pillH) * 0.5f
-        val gap = Tuning.MIN_CONTROL_GAP // 8f
 
-        val waveW = 72f
-        val stripTotalW = 268f
-        val timerW = 96f
-        val castlesW = 76f
+        val waveW = 84f
+        val stripTotalW = 204f
+        val timerW = 94f
+        val castlesW = 84f
+        val fixedCoreW = waveW + stripTotalW + timerW + castlesW
+        val desiredScoreW = 144f
+        val gap = ((info.w - fixedCoreW - desiredScoreW) / 4f)
+            .coerceIn(Tuning.MIN_CONTROL_GAP, 24f)
+        val scoreW = (info.w - fixedCoreW - gap * 4f).coerceIn(124f, 152f)
 
         val waveX = info.x
         val stripX = waveX + waveW + gap
         val timerX = stripX + stripTotalW + gap
         val castlesX = timerX + timerW + gap
         val scoreX = castlesX + castlesW + gap
-        val scoreW = (info.x + info.w - scoreX).coerceAtLeast(100f)
 
         hudWavePillRect.set(waveX, pillY, waveW, pillH)
         hudPhaseStripRect.set(stripX, pillY, stripTotalW, pillH)
@@ -344,19 +348,17 @@ class HarborViewportLayout {
         hudCastlesPillRect.set(castlesX, pillY, castlesW, pillH)
         hudScorePillRect.set(scoreX, pillY, scoreW, pillH)
 
-        val stepPadX = 4f
-        val stepH = 28f
+        val stepPadX = 8f
+        val stepH = 30f
         val stepY = pillY + (pillH - stepH) * 0.5f
-        val step0W = 58f
-        val chevGap = 14f
-        val step1W = 86f
-        val step2W = stripTotalW - stepPadX * 2f - step0W - step1W - chevGap * 2f
+        val chevGap = 16f
+        val stepW = (stripTotalW - stepPadX * 2f - chevGap * 2f) / 3f
         val s0X = stripX + stepPadX
-        val s1X = s0X + step0W + chevGap
-        val s2X = s1X + step1W + chevGap
-        hudPhaseStep0Rect.set(s0X, stepY, step0W, stepH)
-        hudPhaseStep1Rect.set(s1X, stepY, step1W, stepH)
-        hudPhaseStep2Rect.set(s2X, stepY, step2W, stepH)
+        val s1X = s0X + stepW + chevGap
+        val s2X = s1X + stepW + chevGap
+        hudPhaseStep0Rect.set(s0X, stepY, stepW, stepH)
+        hudPhaseStep1Rect.set(s1X, stepY, stepW, stepH)
+        hudPhaseStep2Rect.set(s2X, stepY, stepW, stepH)
     }
 
     /**
@@ -751,5 +753,36 @@ class HarborViewportLayout {
         private val MAP_DESCRIPTIONS: Array<String> = Array(HarborMapCatalog.MAP_COUNT) { idx ->
             "Select Map ${HarborMapCatalog.mapAt(idx).displayName}"
         }
+
+        fun waveContentDescription(wave: Int, totalWaves: Int): String =
+            "Wave $wave of $totalWaves"
+
+        fun phaseStripContentDescription(phase: HarborPhase): String = when (phase) {
+            HarborPhase.SELECT_KEEP -> "Phase: Claim Keep, then Arm, Battle, Repair"
+            HarborPhase.ARM -> "Phase: Arm cannons (1 of 3)"
+            HarborPhase.BATTLE -> "Phase: Battle fleet (2 of 3)"
+            HarborPhase.REPAIR -> "Phase: Repair walls (3 of 3)"
+            HarborPhase.PAUSED -> "Phase: Paused"
+            HarborPhase.VICTORY -> "Phase: Victory"
+            HarborPhase.OVERRUN -> "Phase: Overrun"
+            HarborPhase.TITLE -> "Phase order: Arm, Battle, Repair"
+        }
+
+        fun timerContentDescription(phase: HarborPhase, secondsRemaining: Int): String = when (phase) {
+            HarborPhase.SELECT_KEEP -> "Select Home Keep"
+            HarborPhase.ARM -> "Arm timer: $secondsRemaining seconds remaining"
+            HarborPhase.BATTLE -> "Battle timer: $secondsRemaining seconds remaining"
+            HarborPhase.REPAIR -> "Repair timer: $secondsRemaining seconds remaining"
+            HarborPhase.PAUSED -> "Match paused"
+            HarborPhase.VICTORY -> "Harbor victory"
+            HarborPhase.OVERRUN -> "Harbor overrun"
+            HarborPhase.TITLE -> "Harbor ready"
+        }
+
+        fun castlesContentDescription(enclosed: Int, total: Int): String =
+            "Enclosed keeps: $enclosed of $total"
+
+        fun scoreContentDescription(score: Int): String =
+            "Score: $score points"
     }
 }

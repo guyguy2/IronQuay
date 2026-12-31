@@ -22,11 +22,11 @@ import kotlin.math.floor
 
 /**
  * Allocation-free renderer for Iron Quay's focused Title screen, 56u Top HUD Bar with
- * `ARM > BATTLE > REPAIR` progression strip, 128u Contextual Dock, and all 8 Modal overlays.
+ * icon-first phase progression strip, 128u Contextual Dock, and all 8 Modal overlays.
  *
- * Uses [IronQuayIcons] vector glyphs exclusively for Tier-1 controls (zero raw ASCII icons),
- * maintains >= 4.5:1 WCAG contrast on `#10242B` Aegean slate surfaces with `#F8FAFC` tabular
- * numerals, and re-enables `GL_BLEND` after every `SpriteBatch.end()` before blended shapes.
+ * Uses [IronQuayIcons] vector glyphs exclusively for Tier-1 controls and top HUD icons (zero raw
+ * ASCII icons), maintains >= 4.5:1 WCAG contrast on `#10242B` Aegean slate surfaces with `#F8FAFC`
+ * tabular numerals, and re-enables `GL_BLEND` after every `SpriteBatch.end()` before blended shapes.
  */
 class IronQuayHudAndModals {
 
@@ -193,6 +193,37 @@ class IronQuayHudAndModals {
             scale = 1.45f,
         )
 
+        // When no runs have been played, show the 3-icon phase progression strip inside the title banner.
+        if (saveData.runsPlayed <= 0) {
+            val stepW = 46f
+            val stepH = 28f
+            val chevGap = 18f
+            val stripW = stepW * 3f + chevGap * 2f + 16f
+            val stripH = 36f
+            val sx = headerBannerRect.centerX - stripW * 0.5f
+            val sy = headerBannerRect.y + 12f
+            IronQuayUiPrimitives.drawBorderedRect(
+                shapes, sx, sy, stripW, stripH,
+                radius = 9f,
+                fill = theme.hudBgSolid,
+                border = theme.hudBorderSubtle,
+                borderWidth = 1.4f,
+            )
+            val s0x = sx + 8f
+            val s1x = s0x + stepW + chevGap
+            val s2x = s1x + stepW + chevGap
+            val stepY = sy + (stripH - stepH) * 0.5f
+            val stepCy = stepY + stepH * 0.5f
+            IronQuayUiPrimitives.drawBorderedRect(shapes, s0x, stepY, stepW, stepH, 6f, theme.hudElevated, theme.hudBorderSubtle, 1.1f)
+            IronQuayUiPrimitives.drawBorderedRect(shapes, s1x, stepY, stepW, stepH, 6f, theme.hudElevated, theme.hudBorderSubtle, 1.1f)
+            IronQuayUiPrimitives.drawBorderedRect(shapes, s2x, stepY, stepW, stepH, 6f, theme.hudElevated, theme.hudBorderSubtle, 1.1f)
+            IronQuayIcons.drawCannonTopDown(shapes, s0x + stepW * 0.5f, stepCy, theme.brassWallBright, theme.hudBgSolid, 0.86f)
+            IronQuayIcons.drawBattleSalvo(shapes, s1x + stepW * 0.5f, stepCy, theme.brassWallBright, theme.textPrimary, theme.hudElevated, 0.86f)
+            IronQuayIcons.drawWallRepair(shapes, s2x + stepW * 0.5f, stepCy, theme.wallHighlight, theme.brassWallBright, theme.hudBgSolid, 0.86f)
+            IronQuayIcons.drawChevronRight(shapes, s0x + stepW + chevGap * 0.5f, stepCy, theme.hudAccent, 0.85f)
+            IronQuayIcons.drawChevronRight(shapes, s1x + stepW + chevGap * 0.5f, stepCy, theme.hudAccent, 0.85f)
+        }
+
         // Top-right Tier-1 icon utility buttons.
         drawIconButtonShape(shapes, vl.rectOf(UiControlId.TITLE_MUTE), pressedControlId == UiControlId.TITLE_MUTE, theme)
         IronQuayIcons.drawSpeaker(
@@ -303,21 +334,19 @@ class IronQuayHudAndModals {
             IronQuayTypography.HERO_TITLE * fontScaleFactor,
             theme.textPrimary,
         )
-        sbBest.setLength(0)
         if (saveData.runsPlayed > 0) {
+            sbBest.setLength(0)
             sbBest.append("BEST WAVE ").append(saveData.bestWave)
                 .append(" - SCORE ").append(saveData.bestScore)
-        } else {
-            sbBest.append("ARM > BATTLE > REPAIR")
+            IronQuayUiPrimitives.drawCenteredText(
+                batch, font, layout,
+                sbBest,
+                headerBannerRect.centerX,
+                headerBannerRect.y + 28f,
+                IronQuayTypography.BODY * fontScaleFactor,
+                theme.hudAccent,
+            )
         }
-        IronQuayUiPrimitives.drawCenteredText(
-            batch, font, layout,
-            sbBest,
-            headerBannerRect.centerX,
-            headerBannerRect.y + 28f,
-            IronQuayTypography.BODY * fontScaleFactor,
-            theme.hudAccent,
-        )
 
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout,
@@ -392,15 +421,24 @@ class IronQuayHudAndModals {
         shapes.color = theme.hudBorder
         shapes.rect(vl.leftX, vl.barY, vl.worldW, 2.5f)
 
-        // Pill 1: Wave.
+        // Pill 1: Wave (naval pennant + tabular counter).
         IronQuayUiPrimitives.drawBorderedRect(
             shapes, vl.hudWavePillRect.x, vl.hudWavePillRect.y, vl.hudWavePillRect.w, vl.hudWavePillRect.h, 10f,
             fill = theme.hudSecondaryBg,
             border = theme.hudBorder,
             borderWidth = 1.8f,
         )
+        IronQuayIcons.drawWaveFlag(
+            shapes,
+            vl.hudWavePillRect.x + 21f,
+            vl.hudWavePillRect.centerY,
+            poleColor = theme.textPrimary,
+            flagColor = theme.brassWallBright,
+            waveColor = theme.hudAccent,
+            scale = 0.88f,
+        )
 
-        // Pill 2: `ARM > BATTLE > REPAIR` 3-phase step strip.
+        // Pill 2: Icon-only 3-phase progression strip separated by chevrons.
         val strip = vl.hudPhaseStripRect
         IronQuayUiPrimitives.drawBorderedRect(
             shapes, strip.x, strip.y, strip.w, strip.h, 10f,
@@ -415,12 +453,39 @@ class IronQuayHudAndModals {
         drawPhaseStepPill(shapes, vl.hudPhaseStep0Rect, armActive, theme)
         drawPhaseStepPill(shapes, vl.hudPhaseStep1Rect, battleActive, theme)
         drawPhaseStepPill(shapes, vl.hudPhaseStep2Rect, repairActive, theme)
+        IronQuayIcons.drawCannonTopDown(
+            shapes,
+            vl.hudPhaseStep0Rect.centerX,
+            vl.hudPhaseStep0Rect.centerY,
+            brassColor = if (armActive) theme.brassWallBright else theme.textMuted,
+            inkColor = theme.hudBgSolid,
+            scale = if (armActive) 0.96f else 0.78f,
+        )
+        IronQuayIcons.drawBattleSalvo(
+            shapes,
+            vl.hudPhaseStep1Rect.centerX,
+            vl.hudPhaseStep1Rect.centerY,
+            burstColor = if (battleActive) theme.brassWallBright else theme.textMuted,
+            coreColor = if (battleActive) theme.textPrimary else theme.textMuted,
+            cutoutColor = if (battleActive) theme.phaseStepActiveBg else theme.phaseStepInactiveBg,
+            scale = if (battleActive) 0.96f else 0.78f,
+        )
+        IronQuayIcons.drawWallRepair(
+            shapes,
+            vl.hudPhaseStep2Rect.centerX,
+            vl.hudPhaseStep2Rect.centerY,
+            wallColor = if (repairActive) theme.wallHighlight else theme.textMuted,
+            toolColor = if (repairActive) theme.brassWallBright else theme.textMuted,
+            inkColor = theme.hudBgSolid,
+            scale = if (repairActive) 0.96f else 0.78f,
+        )
         val c1x = (vl.hudPhaseStep0Rect.x + vl.hudPhaseStep0Rect.w + vl.hudPhaseStep1Rect.x) * 0.5f
         val c2x = (vl.hudPhaseStep1Rect.x + vl.hudPhaseStep1Rect.w + vl.hudPhaseStep2Rect.x) * 0.5f
         IronQuayIcons.drawChevronRight(shapes, c1x, strip.centerY, theme.hudBorder, 0.85f)
         IronQuayIcons.drawChevronRight(shapes, c2x, strip.centerY, theme.hudBorder, 0.85f)
 
-        // Pill 3: Phase + Timer (pulses rhythmically on each <= 5s tick unless reducedMotion is enabled).
+        // Pill 3: Countdown Timer dial (pulses rhythmically on each <= 5s tick unless reducedMotion is enabled).
+        val timerFill = if (timerUrgent) IronQuayUiPalette.ACTION_DANGER_BG else theme.hudCardRow
         val timerBorderColor = when {
             timerUrgent && !reducedMotion && timerPulse > 0.35f -> brassBright
             timerUrgent -> IronQuayUiPalette.ACCENT_DANGER
@@ -433,10 +498,23 @@ class IronQuayHudAndModals {
         }
         IronQuayUiPrimitives.drawBorderedRect(
             shapes, vl.hudTimerPillRect.x, vl.hudTimerPillRect.y, vl.hudTimerPillRect.w, vl.hudTimerPillRect.h, 10f,
-            fill = if (timerUrgent) IronQuayUiPalette.ACTION_DANGER_BG else theme.hudCardRow,
+            fill = timerFill,
             border = timerBorderColor,
             borderWidth = timerBorderWidth,
         )
+        val showClockIcon = state.phase == HarborPhase.ARM ||
+            state.phase == HarborPhase.BATTLE ||
+            state.phase == HarborPhase.REPAIR
+        if (showClockIcon) {
+            IronQuayIcons.drawClock(
+                shapes,
+                vl.hudTimerPillRect.x + 22f,
+                vl.hudTimerPillRect.centerY,
+                color = if (timerUrgent) theme.textPrimary else theme.hudAccent,
+                cutout = timerFill,
+                scale = 0.88f,
+            )
+        }
 
         // Pill 4: Enclosed Castles.
         IronQuayUiPrimitives.drawBorderedRect(
@@ -447,20 +525,28 @@ class IronQuayHudAndModals {
         )
         IronQuayIcons.drawCastleKeep(
             shapes,
-            vl.hudCastlesPillRect.x + 18f,
+            vl.hudCastlesPillRect.x + 22f,
             vl.hudCastlesPillRect.centerY,
             theme.keepOuterWall,
             if (zeroCastlesDanger) IronQuayUiPalette.RIVAL_RED else theme.keepRoofClaimed,
             IronQuayUiPalette.INK,
-            scale = 0.78f,
+            scale = 0.82f,
         )
 
-        // Pill 5: Score.
+        // Pill 5: Score (brass star + tabular value).
         IronQuayUiPrimitives.drawBorderedRect(
             shapes, vl.hudScorePillRect.x, vl.hudScorePillRect.y, vl.hudScorePillRect.w, vl.hudScorePillRect.h, 10f,
             fill = theme.hudCardRow,
             border = theme.hudBorderSubtle,
             borderWidth = 1.5f,
+        )
+        IronQuayIcons.drawStar(
+            shapes,
+            vl.hudScorePillRect.x + 25f,
+            vl.hudScorePillRect.centerY,
+            color = theme.brassWallBright,
+            cutout = null,
+            scale = 0.86f,
         )
 
         // Right-aligned Tier-1 icon controls (Help, Settings, Mute, Pause).
@@ -486,40 +572,24 @@ class IronQuayHudAndModals {
 
         shapes.end()
 
-        // Text pass (tabular digits).
+        // Text pass (tabular digits, zero redundant word labels in top bar).
         val textY = vl.hudWavePillRect.centerY
-        val stepScale = IronQuayTypography.BADGE * 0.84f * fontScaleFactor
         batch.begin()
         sbWave.setLength(0)
-        sbWave.append("W").append(state.wave).append('/').append(state.totalWaves)
+        sbWave.append(state.wave).append('/').append(state.totalWaves)
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout, sbWave,
-            vl.hudWavePillRect.centerX, textY,
+            vl.hudWavePillRect.x + 56f, textY,
             IronQuayTypography.HUD_RESOURCE * 0.88f * fontScaleFactor,
             theme.textPrimary,
         )
 
-        IronQuayUiPrimitives.drawCenteredText(
-            batch, font, layout, "ARM",
-            vl.hudPhaseStep0Rect.centerX, vl.hudPhaseStep0Rect.centerY, stepScale,
-            if (armActive) theme.textPrimary else theme.textMuted,
-        )
-        IronQuayUiPrimitives.drawCenteredText(
-            batch, font, layout, "BATTLE",
-            vl.hudPhaseStep1Rect.centerX, vl.hudPhaseStep1Rect.centerY, stepScale,
-            if (battleActive) theme.textPrimary else theme.textMuted,
-        )
-        IronQuayUiPrimitives.drawCenteredText(
-            batch, font, layout, "REPAIR",
-            vl.hudPhaseStep2Rect.centerX, vl.hudPhaseStep2Rect.centerY, stepScale,
-            if (repairActive) theme.textPrimary else theme.textMuted,
-        )
-
         formatCompactPhaseTimer(state, sbPhaseTimer)
+        val timerTextX = if (showClockIcon) vl.hudTimerPillRect.x + 59f else vl.hudTimerPillRect.centerX
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout, sbPhaseTimer,
-            vl.hudTimerPillRect.centerX, textY,
-            IronQuayTypography.BADGE * 0.96f * fontScaleFactor,
+            timerTextX, textY,
+            IronQuayTypography.HUD_RESOURCE * 0.88f * fontScaleFactor,
             if (timerUrgent) theme.textPrimary else theme.hudAccent,
         )
 
@@ -527,17 +597,18 @@ class IronQuayHudAndModals {
         sbCastles.append(state.enclosedKeepCount).append('/').append(state.keeps.size.coerceAtLeast(3))
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout, sbCastles,
-            vl.hudCastlesPillRect.x + 50f, textY,
-            IronQuayTypography.HUD_RESOURCE * 0.84f * fontScaleFactor,
+            vl.hudCastlesPillRect.x + 56f, textY,
+            IronQuayTypography.HUD_RESOURCE * 0.88f * fontScaleFactor,
             theme.textPrimary,
         )
 
         sbScore.setLength(0)
-        sbScore.append("PTS ").append(state.score)
+        sbScore.append(state.score)
+        val scoreTextX = (vl.hudScorePillRect.x + 42f + (vl.hudScorePillRect.x + vl.hudScorePillRect.w - 8f)) * 0.5f
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout, sbScore,
-            vl.hudScorePillRect.centerX, textY,
-            IronQuayTypography.HUD_RESOURCE * 0.84f * fontScaleFactor,
+            scoreTextX, textY,
+            IronQuayTypography.HUD_RESOURCE * 0.90f * fontScaleFactor,
             theme.textPrimary,
         )
         batch.end()
@@ -553,7 +624,7 @@ class IronQuayHudAndModals {
             radius = 7f,
             fill = if (active) theme.phaseStepActiveBg else theme.phaseStepInactiveBg,
             border = if (active) theme.phaseStepActiveBorder else theme.hudBorderSubtle,
-            borderWidth = if (active) 1.6f else 1.0f,
+            borderWidth = if (active) 2.4f else 1.0f,
         )
     }
 
@@ -1344,9 +1415,10 @@ class IronQuayHudAndModals {
         val secs = ceil(state.phaseTimer.coerceAtLeast(0f).toDouble()).toInt()
         when (state.phase) {
             HarborPhase.SELECT_KEEP -> out.append("KEEP")
-            HarborPhase.ARM -> out.append("ARM ").append(secs).append('S')
-            HarborPhase.BATTLE -> out.append("BTL ").append(secs).append('S')
-            HarborPhase.REPAIR -> out.append("REP ").append(secs).append('S')
+            HarborPhase.ARM,
+            HarborPhase.BATTLE,
+            HarborPhase.REPAIR,
+            -> out.append(secs).append('s')
             HarborPhase.PAUSED -> out.append("PAUSE")
             HarborPhase.VICTORY -> out.append("WIN!")
             HarborPhase.OVERRUN -> out.append("LOST")
