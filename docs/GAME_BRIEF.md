@@ -43,15 +43,15 @@ Mark provenance: locked owner decisions = unmarked | recommended defaults = *(pr
 - **Loss cost:** Having `0` enclosed Castles when the `REPAIR` timer expires ends the 2.5-4.5 min run; single-tap `RETRY` restarts immediately with zero energy timers or penalties.
 
 ## Core loop
-- Pick Harbor Map -> `SELECT_KEEP` (claim starter ring) -> `ARM` (`12s` manual placement of starter + earned cannons) -> `BATTLE` (`28..40s` lead-target naval defense across 5 waves) -> `REPAIR` (`20s -> 14s` timed polyomino wall repair with strict cardinal airtight enclosure) -> Repeat through Wave 5 -> Harbor Score chase & instant retry.
+- Pick starting Harbor Map -> `SELECT_KEEP` (claim starter ring) -> `ARM` (`12s` manual placement of starter + earned cannons) -> `BATTLE` (`28..40s` lead-target naval defense across 5 waves) -> `REPAIR` (`20s -> 14s` on Level 1, tightening `-1s`/`-2s` to a `12s` floor on Levels 2-3) -> Repeat through Wave 5 -> Advance to **Next Harbor** (`Bay of Brass` -> `Twin Headlands` -> `Reef Crescent`) with carried score & `1.0x / 1.25x / 1.5x` campaign multipliers -> **Campaign Victory** after Level 3.
 - **Mashup leads:**
   - *Input, camera & threats:* **Arcade Artillery / Tower Defense** (fixed 45-degree oblique harbor, tap-to-fire lead arcs, 5 counter-driven naval/shore threats).
   - *Spatial rules & bag fairness:* **Polyomino Puzzle** (4-draw drought-guarded 10-shape bag, 90-deg rotation, 8-way outside BFS cardinal enclosure, pulsing breach hints).
-  - *Stakes & pacing:* **Arcade Classic** (strict timed 3-phase rhythm, manual arming, 0 enclosed castles = defeat, instant retry).
+  - *Stakes & pacing:* **Arcade Classic** (strict timed 3-phase rhythm, manual arming, 0 enclosed castles = defeat, retry current harbor from entry score checkpoint).
 
 ## Goal & fail state
-- **Goal:** Survive all 5 escalating Naval Waves across 3 handcrafted coastal harbor maps and maximize Harbor Score (ships sunk + enclosed courtyard area + captured Keeps + wave bonuses + powder chains).
-- **Fail state:** `0` enclosed Castles remain when `REPAIR` ends -> Harbor Overrun modal with `RETRY` and `TITLE`.
+- **Goal:** Defend all 3 coastal harbors (Levels 1-3, 5 escalating naval waves each) from whichever starting map you pick forward, maximizing cumulative Harbor Score across `1.0x / 1.25x / 1.5x` multipliers.
+- **Fail state:** `0` enclosed Castles remain when `REPAIR` ends -> Harbor Overrun modal with **Retry** (restarts the current harbor from its entry score checkpoint) and **Title**.
 
 ## Features (v1.0.0 Graduated Release)
 - [x] Pure-Kotlin deterministic harbor sim (`27x15` grid with `14-17` buildable land columns, bijective `HarborProjection`, 8-way outside BFS strict cardinal enclosure, 4-bit wall auto-tiling, pulsing breach hints, 4-draw drought-guarded 10-shape polyomino bag)

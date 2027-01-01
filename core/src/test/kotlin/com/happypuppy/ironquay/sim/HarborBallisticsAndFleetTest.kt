@@ -324,4 +324,31 @@ class HarborBallisticsAndFleetTest {
             }
         }
     }
+
+    @Test
+    fun campaignLevelsRampWaveSchedulesWhilePreservingCeasefireBuffer() {
+        for (wave in 1..Tuning.TOTAL_WAVES) {
+            val l1 = NavalFleetSystem.buildWaveSchedule(wave, mapIndex = 0)
+            val l2 = NavalFleetSystem.buildWaveSchedule(wave, mapIndex = 1)
+            val l3 = NavalFleetSystem.buildWaveSchedule(wave, mapIndex = 2)
+            assertTrue("Level 2 wave $wave must add ships over Level 1", l2.size > l1.size)
+            assertTrue("Level 3 wave $wave must add ships over Level 2", l3.size > l2.size)
+            val l1Hp = l1.sumOf { it.kind.maxHp.toDouble() }
+            val l2Hp = l2.sumOf { it.kind.maxHp.toDouble() }
+            val l3Hp = l3.sumOf { it.kind.maxHp.toDouble() }
+            assertTrue("Level 2 wave $wave total HP must exceed Level 1", l2Hp > l1Hp)
+            assertTrue("Level 3 wave $wave total HP must exceed Level 2", l3Hp > l2Hp)
+
+            val battleDur = Tuning.battleDuration(wave)
+            for (lvl in 1..2) {
+                val sched = if (lvl == 1) l2 else l3
+                var lastT = 0f
+                for (s in sched) {
+                    assertTrue("Level ${lvl + 1} wave $wave spawn times must be non-decreasing", s.spawnAtElapsed >= lastT)
+                    assertTrue("Level ${lvl + 1} wave $wave last spawn must leave >= 12s before ceasefire", s.spawnAtElapsed <= battleDur - 12f)
+                    lastT = s.spawnAtElapsed
+                }
+            }
+        }
+    }
 }

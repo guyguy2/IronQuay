@@ -497,6 +497,7 @@ class HarborState(
     var phaseDuration: Float = 0f
     var elapsedMatchSeconds: Float = 0f
     var score: Int = 0
+    var levelStartScore: Int = 0
 
     var selectedHomeKeepId: Int = -1
     var enclosedKeepCount: Int = 0
@@ -567,6 +568,10 @@ class HarborState(
         }
         return count
     }
+
+    fun hasNextHarbor(): Boolean = mapIndex + 1 < HarborMapCatalog.MAP_COUNT
+
+    fun nextMapIndex(): Int = (mapIndex + 1).coerceAtMost(HarborMapCatalog.MAP_COUNT - 1)
 
     fun drainAudioCues(consumer: (SimAudioCue) -> Unit) {
         for (i in audioCues.indices) {

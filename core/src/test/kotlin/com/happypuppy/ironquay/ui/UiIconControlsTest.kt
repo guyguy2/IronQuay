@@ -2,6 +2,7 @@ package com.happypuppy.ironquay.ui
 
 import com.happypuppy.ironquay.sim.GridCoord
 import com.happypuppy.ironquay.sim.HarborPhase
+import com.happypuppy.ironquay.sim.HarborState
 import com.happypuppy.ironquay.sim.IronQuayEngine
 import com.happypuppy.ironquay.sim.IronQuaySettings
 import com.happypuppy.ironquay.sim.Tuning
@@ -1065,6 +1066,27 @@ class UiIconControlsTest {
         for (i in firstPads.indices) {
             assertTrue("listRecommendedCannonPads must reuse pooled GridCoord instances", firstPads[i] === secondPads[i])
         }
+    }
+
+    @Test
+    fun victoryModalAdvancesToNextHarborUntilFinalCampaignLevel() {
+        val layout = HarborViewportLayout()
+        val settings = IronQuaySettings()
+        val controls = mutableListOf<UiControlSpec>()
+        val state = HarborState()
+
+        state.phase = HarborPhase.VICTORY
+        state.mapIndex = 0
+        layout.collectActiveControls(HarborPhase.VICTORY, ActiveModal.VICTORY, settings, controls, state)
+        assertEquals("NEXT HARBOR", controls.first { it.id == UiControlId.VICTORY_PLAY_AGAIN }.label)
+
+        state.mapIndex = 1
+        layout.collectActiveControls(HarborPhase.VICTORY, ActiveModal.VICTORY, settings, controls, state)
+        assertEquals("NEXT HARBOR", controls.first { it.id == UiControlId.VICTORY_PLAY_AGAIN }.label)
+
+        state.mapIndex = 2
+        layout.collectActiveControls(HarborPhase.VICTORY, ActiveModal.VICTORY, settings, controls, state)
+        assertEquals("PLAY AGAIN", controls.first { it.id == UiControlId.VICTORY_PLAY_AGAIN }.label)
     }
 
     private fun edgeToEdgeGap(a: HitRect, b: HitRect): Float {

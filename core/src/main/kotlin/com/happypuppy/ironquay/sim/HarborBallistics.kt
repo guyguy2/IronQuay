@@ -241,7 +241,7 @@ class HarborBallistics {
                 if (sapper.hp <= 0f) {
                     sapper.alive = false
                     state.sappersKilledTotal++
-                    state.score += Tuning.SAPPER_SCORE
+                    state.score += Tuning.scaledScore(Tuning.SAPPER_SCORE, state.mapIndex)
                     state.vfxEvents.add(
                         VfxEvent(VfxKind.SHIP_SUNK, sapper.x, sapper.y, 24f, Tuning.RIVAL_FACTION_HEX),
                     )
@@ -275,7 +275,7 @@ class HarborBallistics {
         if (ship.hp <= 0f) {
             ship.alive = false
             state.shipsSunkTotal++
-            state.score += ship.kind.scoreValue
+            state.score += Tuning.scaledScore(ship.kind.scoreValue, state.mapIndex)
             applyShipSinkFeedback(state, ship)
             state.audioCues.add(SimAudioCue(SimAudioEvent.SHIELD_BREAK, Side.PLAYER, ship.x))
             state.vfxEvents.add(
@@ -336,7 +336,7 @@ class HarborBallistics {
             qHead++
 
             state.powderChainsTriggered++
-            state.score += Tuning.SCORE_POWDER_CHAIN_BONUS
+            state.score += Tuning.scaledScore(Tuning.SCORE_POWDER_CHAIN_BONUS, state.mapIndex)
             state.hitstopTimer = maxOf(state.hitstopTimer, Tuning.HITSTOP_HEAVY_SINK_SECONDS)
             state.screenShake = maxOf(state.screenShake, Tuning.SHAKE_POWDER_CHAIN)
             tryAwardCombatBrassWall(state, cx, cy)
@@ -362,7 +362,7 @@ class HarborBallistics {
                     if (other.hp <= 0f) {
                         other.alive = false
                         state.shipsSunkTotal++
-                        state.score += other.kind.scoreValue
+                        state.score += Tuning.scaledScore(other.kind.scoreValue, state.mapIndex)
                         state.vfxEvents.add(
                             VfxEvent(VfxKind.SHIP_SUNK, other.x, other.y, other.width * 0.55f, Tuning.RIVAL_FACTION_HEX),
                         )
@@ -384,7 +384,7 @@ class HarborBallistics {
                 if (hypot(sapper.x - cx, sapper.y - cy) <= Tuning.POWDER_CHAIN_RADIUS) {
                     sapper.alive = false
                     state.sappersKilledTotal++
-                    state.score += Tuning.SAPPER_SCORE
+                    state.score += Tuning.scaledScore(Tuning.SAPPER_SCORE, state.mapIndex)
                 }
             }
         }

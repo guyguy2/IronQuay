@@ -417,7 +417,7 @@ class HarborViewportLayout {
         out.clear()
 
         if (modal != ActiveModal.NONE) {
-            collectModalControls(modal, settings, out)
+            collectModalControls(modal, settings, out, state)
             return
         }
 
@@ -502,6 +502,7 @@ class HarborViewportLayout {
         modal: ActiveModal,
         settings: IronQuaySettings,
         out: MutableList<UiControlSpec>,
+        state: HarborState? = null,
     ) {
         when (modal) {
             ActiveModal.NONE -> Unit
@@ -602,7 +603,15 @@ class HarborViewportLayout {
             }
 
             ActiveModal.VICTORY -> {
-                out.add(specFor(UiControlId.VICTORY_PLAY_AGAIN, ControlTier.TIER2_ICON_LABEL, "Play Again", "PLAY AGAIN"))
+                val hasNext = state?.hasNextHarbor() == true
+                out.add(
+                    specFor(
+                        UiControlId.VICTORY_PLAY_AGAIN,
+                        ControlTier.TIER2_ICON_LABEL,
+                        if (hasNext) "Advance to Next Harbor" else "Replay Campaign from Level 1",
+                        if (hasNext) "NEXT HARBOR" else "PLAY AGAIN",
+                    ),
+                )
                 out.add(specFor(UiControlId.VICTORY_TITLE, ControlTier.TIER2_ICON_LABEL, "Return to Title Screen", "TITLE"))
             }
 

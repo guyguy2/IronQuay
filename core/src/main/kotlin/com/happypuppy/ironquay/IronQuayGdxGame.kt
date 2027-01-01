@@ -123,6 +123,10 @@ class IronQuayGdxGame(
     private var runOutcomeRecorded: Boolean = false
     private var isNewBestRun: Boolean = false
     private var matchSeedCounter: Long = 0L
+    private var campaignCheckpointScore: Int = 0
+    private var campaignCheckpointShipsSunk: Int = 0
+    private var campaignCheckpointSappersKilled: Int = 0
+    private var campaignCheckpointPowderChains: Int = 0
 
     private var safeTopWorld = 0f
     private var safeBottomWorld = 0f
@@ -295,7 +299,7 @@ class IronQuayGdxGame(
 
             // --- Pause modal ---
             UiControlId.PAUSE_RESUME -> popOverlayAndResumeIfNeeded()
-            UiControlId.PAUSE_RETRY -> launchMatch(engine.state.mapIndex)
+            UiControlId.PAUSE_RETRY -> retryCurrentHarbor()
             UiControlId.PAUSE_SETTINGS -> pushOverlayModal(ActiveModal.SETTINGS)
             UiControlId.PAUSE_HELP -> pushOverlayModal(ActiveModal.HELP)
             UiControlId.PAUSE_TITLE -> pushOverlayModal(ActiveModal.CONFIRM_QUIT)
@@ -323,9 +327,20 @@ class IronQuayGdxGame(
             -> popOverlayAndResumeIfNeeded()
 
             // --- Overrun / Victory modals ---
-            UiControlId.OVERRUN_RETRY,
-            UiControlId.VICTORY_PLAY_AGAIN,
-            -> launchMatch(engine.state.mapIndex)
+            UiControlId.OVERRUN_RETRY -> retryCurrentHarbor()
+            UiControlId.VICTORY_PLAY_AGAIN -> {
+                if (engine.state.hasNextHarbor()) {
+                    launchMatch(
+                        mapIndex = engine.state.nextMapIndex(),
+                        carryScore = engine.state.score,
+                        carryShipsSunk = engine.state.shipsSunkTotal,
+                        carrySappersKilled = engine.state.sappersKilledTotal,
+                        carryPowderChains = engine.state.powderChainsTriggered,
+                    )
+                } else {
+                    launchMatch(mapIndex = 0)
+                }
+            }
 
             UiControlId.OVERRUN_TITLE,
             UiControlId.VICTORY_TITLE,
@@ -515,11 +530,38 @@ class IronQuayGdxGame(
         }
     }
 
-    private fun launchMatch(mapIndex: Int = saveData.selectedMapIndex) {
+    private fun retryCurrentHarbor() {
+        launchMatch(
+            mapIndex = engine.state.mapIndex,
+            carryScore = campaignCheckpointScore,
+            carryShipsSunk = campaignCheckpointShipsSunk,
+            carrySappersKilled = campaignCheckpointSappersKilled,
+            carryPowderChains = campaignCheckpointPowderChains,
+        )
+    }
+
+    private fun launchMatch(
+        mapIndex: Int = saveData.selectedMapIndex,
+        carryScore: Int = 0,
+        carryShipsSunk: Int = 0,
+        carrySappersKilled: Int = 0,
+        carryPowderChains: Int = 0,
+    ) {
         audioController.stopAllVoices()
         matchSeedCounter++
         val seed = SimRng.DEFAULT_SEED xor (matchSeedCounter * 0x9E3779B97F4A7C15UL.toLong()) xor mapIndex.toLong()
-        engine.startMatch(mapIndex = mapIndex, seed = seed)
+        campaignCheckpointScore = carryScore.coerceAtLeast(0)
+        campaignCheckpointShipsSunk = carryShipsSunk.coerceAtLeast(0)
+        campaignCheckpointSappersKilled = carrySappersKilled.coerceAtLeast(0)
+        campaignCheckpointPowderChains = carryPowderChains.coerceAtLeast(0)
+        engine.startMatch(
+            mapIndex = mapIndex,
+            seed = seed,
+            carryScore = campaignCheckpointScore,
+            carryShipsSunk = campaignCheckpointShipsSunk,
+            carrySappersKilled = campaignCheckpointSappersKilled,
+            carryPowderChains = campaignCheckpointPowderChains,
+        )
         worldRenderer.clearVfx()
         inputController.resetForMatch()
         activeModal = ActiveModal.NONE
@@ -618,7 +660,7 @@ class IronQuayGdxGame(
             saveData = repository.recordRunResult(
                 waveReached = engine.state.wave,
                 score = engine.state.score,
-                victory = phase == HarborPhase.VICTORY,
+                victory = phase == HarborPhase.VICTORY && !engine.state.hasNextHarbor(),
             )
             inputController.resetPointers()
         }

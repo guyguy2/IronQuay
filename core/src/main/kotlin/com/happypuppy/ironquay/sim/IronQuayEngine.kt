@@ -47,11 +47,17 @@ class IronQuayEngine(
 
     /**
      * Starts a fresh 5-wave match on map [mapIndex] with deterministic [seed].
+     * When advancing through the 3-harbor campaign, callers pass carried cumulative totals so
+     * [HarborState.levelStartScore] captures the retry checkpoint for this level.
      * Leaves the engine in [HarborPhase.SELECT_KEEP] waiting for [selectHomeKeep].
      */
     fun startMatch(
         mapIndex: Int = 0,
         seed: Long = SimRng.DEFAULT_SEED,
+        carryScore: Int = 0,
+        carryShipsSunk: Int = 0,
+        carrySappersKilled: Int = 0,
+        carryPowderChains: Int = 0,
     ) {
         val mapSpec = HarborMapCatalog.mapAt(mapIndex)
         rng.reset(seed)
@@ -75,7 +81,8 @@ class IronQuayEngine(
         state.phaseTimer = 0f
         state.phaseDuration = 0f
         state.elapsedMatchSeconds = 0f
-        state.score = 0
+        state.levelStartScore = carryScore.coerceAtLeast(0)
+        state.score = state.levelStartScore
 
         state.selectedHomeKeepId = -1
         state.enclosedKeepCount = 0
@@ -91,9 +98,9 @@ class IronQuayEngine(
         state.hitstopTimer = 0f
         state.screenShake = 0f
         state.courtyardSealFlashTimer = 0f
-        state.shipsSunkTotal = 0
-        state.sappersKilledTotal = 0
-        state.powderChainsTriggered = 0
+        state.shipsSunkTotal = carryShipsSunk.coerceAtLeast(0)
+        state.sappersKilledTotal = carrySappersKilled.coerceAtLeast(0)
+        state.powderChainsTriggered = carryPowderChains.coerceAtLeast(0)
         state.wallsPlacedTotal = 0
         state.brassWallsEarnedTotal = 0
         state.brassWallsPlacedTotal = 0
@@ -529,13 +536,13 @@ class IronQuayEngine(
         ballistics.clearAllShells(state)
         state.ships.clear()
         state.sappers.clear()
-        state.score += Tuning.SCORE_WAVE_CLEAR_BONUS
+        state.score += Tuning.scaledScore(Tuning.SCORE_WAVE_CLEAR_BONUS, state.mapIndex)
 
         enclosureSystem.updateWallMasks(state.grid)
         refreshEnclosures(computeBreachHints = true)
 
-        // All 5 waves (including Wave 5's intense 14s Final Seal) must survive timed REPAIR.
-        val duration = Tuning.repairDuration(state.wave)
+        // All 5 waves (including Wave 5's Final Seal) must survive timed REPAIR.
+        val duration = Tuning.repairDuration(state.wave, state.mapIndex)
         state.phase = HarborPhase.REPAIR
         state.phaseDuration = duration
         state.phaseTimer = duration
@@ -670,8 +677,9 @@ class IronQuayEngine(
     }
 
     private fun awardCourtyardScore() {
-        state.score += state.enclosedTileCount * Tuning.SCORE_PER_ENCLOSED_TILE +
+        val base = state.enclosedTileCount * Tuning.SCORE_PER_ENCLOSED_TILE +
             state.enclosedKeepCount * Tuning.SCORE_PER_ENCLOSED_KEEP
+        state.score += Tuning.scaledScore(base, state.mapIndex)
     }
 
     private fun positionGhostOnBestInitialCell() {

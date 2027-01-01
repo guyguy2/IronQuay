@@ -1218,6 +1218,12 @@ class IronQuayHudAndModals {
             }
 
             ActiveModal.OVERRUN -> {
+                val level = Tuning.campaignLevel(state.mapIndex)
+                val overrunSubtitle = if (level > 1) {
+                    "0 CASTLES - RETRY LEVEL $level"
+                } else {
+                    "0 ENCLOSED CASTLES REMAINING"
+                }
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout, "HARBOR OVERRUN",
                     card.centerX, card.y + card.h - 36f,
@@ -1225,7 +1231,7 @@ class IronQuayHudAndModals {
                     IronQuayUiPalette.ACCENT_DANGER,
                 )
                 IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "0 ENCLOSED CASTLES REMAINING",
+                    batch, font, layout, overrunSubtitle,
                     card.centerX, card.y + card.h - 68f,
                     IronQuayTypography.BODY * fontScaleFactor,
                     IronQuayUiPalette.TEXT_SECONDARY,
@@ -1234,17 +1240,26 @@ class IronQuayHudAndModals {
             }
 
             ActiveModal.VICTORY -> {
+                val hasNext = state.hasNextHarbor()
+                val level = Tuning.campaignLevel(state.mapIndex)
+                val title = if (hasNext) "LEVEL $level CLEARED!" else "CAMPAIGN VICTORY!"
+                val subtitle = when {
+                    hasNext && isNewBestRun -> "NEW BEST! NEXT: ${MAP_NAMES_UPPER[state.nextMapIndex()]}"
+                    hasNext -> "NEXT: ${MAP_NAMES_UPPER[state.nextMapIndex()]}"
+                    isNewBestRun -> "NEW HIGH SCORE!"
+                    else -> "ALL ${Tuning.TOTAL_LEVELS} HARBORS DEFENDED"
+                }
                 IronQuayUiPrimitives.drawCenteredText(
-                    batch, font, layout, "HARBOR VICTORY!",
+                    batch, font, layout, title,
                     card.centerX, card.y + card.h - 36f,
                     IronQuayTypography.MODAL_TITLE * fontScaleFactor,
                     IronQuayUiPalette.ACCENT_SUCCESS,
                 )
                 IronQuayUiPrimitives.drawCenteredText(
                     batch, font, layout,
-                    if (isNewBestRun) "NEW HIGH SCORE!" else "ALL NAVAL WAVES REPELLED",
+                    subtitle,
                     card.centerX, card.y + card.h - 68f,
-                    IronQuayTypography.BODY * fontScaleFactor,
+                    IronQuayTypography.BODY * (if (hasNext && isNewBestRun) 0.88f else 1f) * fontScaleFactor,
                     if (isNewBestRun) IronQuayUiPalette.BORDER_BRASS else IronQuayUiPalette.TEXT_SECONDARY,
                 )
                 drawEndOfRunStatsText(batch, font, layout, fontScaleFactor, state, saveData, isNewBestRun, theme)
@@ -1582,11 +1597,14 @@ class IronQuayHudAndModals {
             theme.textPrimary,
         )
 
+        val mapIdx = state.mapIndex.coerceIn(0, MAP_NAMES_UPPER.lastIndex)
+        sbAux.setLength(0)
+        sbAux.append('L').append(Tuning.campaignLevel(mapIdx)).append(' ').append(MAP_NAMES_UPPER[mapIdx])
         IronQuayUiPrimitives.drawCenteredText(
             batch, font, layout,
-            MAP_NAMES_UPPER[state.mapIndex.coerceIn(0, MAP_NAMES_UPPER.lastIndex)],
+            sbAux,
             statPill5.centerX, statPill5.centerY,
-            IronQuayTypography.BADGE * 0.90f * fontScaleFactor,
+            IronQuayTypography.BADGE * 0.80f * fontScaleFactor,
             theme.hudAccent,
         )
     }
@@ -1846,8 +1864,15 @@ class IronQuayHudAndModals {
         when (spec.id) {
             UiControlId.PAUSE_RESUME -> IronQuayIcons.drawPlayTriangle(shapes, iconX, iconY, IronQuayUiPalette.TEXT_ON_BRASS, 0.95f)
             UiControlId.PAUSE_RETRY -> IronQuayIcons.drawRetryArrow(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, 0.90f)
-            UiControlId.OVERRUN_RETRY, UiControlId.VICTORY_PLAY_AGAIN ->
+            UiControlId.OVERRUN_RETRY ->
                 IronQuayIcons.drawRetryArrow(shapes, iconX, iconY, IronQuayUiPalette.TEXT_ON_BRASS, 0.90f)
+            UiControlId.VICTORY_PLAY_AGAIN -> {
+                if (spec.label == "NEXT HARBOR") {
+                    IronQuayIcons.drawPlayTriangle(shapes, iconX, iconY, IronQuayUiPalette.TEXT_ON_BRASS, 0.95f)
+                } else {
+                    IronQuayIcons.drawRetryArrow(shapes, iconX, iconY, IronQuayUiPalette.TEXT_ON_BRASS, 0.90f)
+                }
+            }
             UiControlId.PAUSE_SETTINGS -> IronQuayIcons.drawSettingsGear(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, fill, 0.85f)
             UiControlId.PAUSE_HELP -> IronQuayIcons.drawHelpBadge(shapes, iconX, iconY, IronQuayUiPalette.TEXT_PRIMARY, fill, 0.85f)
             UiControlId.PAUSE_TITLE, UiControlId.OVERRUN_TITLE, UiControlId.VICTORY_TITLE ->

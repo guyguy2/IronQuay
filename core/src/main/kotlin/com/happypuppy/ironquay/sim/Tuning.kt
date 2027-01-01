@@ -1,5 +1,7 @@
 package com.happypuppy.ironquay.sim
 
+import kotlin.math.roundToInt
+
 /**
  * Pure-Kotlin gameplay tuning constants and Mediterranean Cliff Bastion palette anchors for Iron Quay.
  *
@@ -40,20 +42,37 @@ object Tuning {
 
     // --- Strict 3-phase wave counts & phase timers (seconds) ---
     const val TOTAL_WAVES = 5
+    const val TOTAL_LEVELS = 3
     const val ARM_SECONDS = 12f
     private val BATTLE_SECONDS = floatArrayOf(28f, 32f, 35f, 38f, 40f)
     private val REPAIR_SECONDS = floatArrayOf(20f, 18f, 17f, 15f, 14f)
+    private val LEVEL_REPAIR_PENALTY_SECONDS = floatArrayOf(0f, 1f, 2f)
+    private val LEVEL_SCORE_MULTIPLIERS = floatArrayOf(1.0f, 1.25f, 1.5f)
+    const val MIN_REPAIR_SECONDS = 12f
     const val WAVE_CLEAR_SETTLE_SECONDS = 0.55f
+
+    fun campaignLevel(mapIndex: Int): Int = (mapIndex + 1).coerceIn(1, TOTAL_LEVELS)
+
+    fun hasNextLevel(mapIndex: Int): Boolean = mapIndex + 1 < TOTAL_LEVELS
 
     fun battleDuration(wave: Int): Float {
         val idx = (wave - 1).coerceIn(0, BATTLE_SECONDS.lastIndex)
         return BATTLE_SECONDS[idx]
     }
 
-    fun repairDuration(wave: Int): Float {
+    fun repairDuration(wave: Int, mapIndex: Int = 0): Float {
         val idx = (wave - 1).coerceIn(0, REPAIR_SECONDS.lastIndex)
-        return REPAIR_SECONDS[idx]
+        val lvlIdx = mapIndex.coerceIn(0, LEVEL_REPAIR_PENALTY_SECONDS.lastIndex)
+        return (REPAIR_SECONDS[idx] - LEVEL_REPAIR_PENALTY_SECONDS[lvlIdx]).coerceAtLeast(MIN_REPAIR_SECONDS)
     }
+
+    fun scoreMultiplier(mapIndex: Int): Float {
+        val lvlIdx = mapIndex.coerceIn(0, LEVEL_SCORE_MULTIPLIERS.lastIndex)
+        return LEVEL_SCORE_MULTIPLIERS[lvlIdx]
+    }
+
+    fun scaledScore(baseScore: Int, mapIndex: Int): Int =
+        (baseScore * scoreMultiplier(mapIndex)).roundToInt()
 
     // --- Polyomino bag, 1-HP breachable walls, and breach hints ---
     const val BAG_DROUGHT_LIMIT = 4

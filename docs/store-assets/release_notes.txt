@@ -1,6 +1,6 @@
-Initial release of Iron Quay!
-- 45-degree oblique-isometric cliff harbor diorama across 3 maps (Bay of Brass, Twin Headlands, Reef Crescent)
-- Strict timed 3-phase defense: ARM (12s), 5-wave BATTLE, and tightening REPAIR (20s to 14s)
-- 5 naval and shore threats, 10-shape fair polyomino bag, and Wave 3+ earned 2-HP Brass Walls
-- 13 original voice callouts, mirrorable dock, Trackpad/Tap-Place, Tap-Fire/Reticle, and Reduced Motion
-- 100% offline, zero ads, zero tracking
+3-Level Campaign Progression!
+- Defend all 3 coastal harbors in order: Bay of Brass -> Twin Headlands -> Reef Crescent
+- Victory after Wave 5 now advances to the next harbor with carried score and stats
+- Gentle campaign ramp on Levels 2-3 with tighter repair clocks (down to 12s) and 1.25x / 1.5x score multipliers
+- Retry restarts your current harbor from its entry score checkpoint
+- Clear Level 3 for Campaign Victory

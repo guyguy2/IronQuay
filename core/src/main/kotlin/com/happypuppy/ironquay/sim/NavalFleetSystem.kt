@@ -62,7 +62,7 @@ class NavalFleetSystem(
         nextSpawnIndex = 0
         waveElapsed = 0f
 
-        val formations = buildWaveSchedule(state.wave)
+        val formations = buildWaveSchedule(state.wave, state.mapIndex)
         for (i in formations.indices) {
             spawnSchedule.add(formations[i])
         }
@@ -616,62 +616,111 @@ class NavalFleetSystem(
         private val DC4 = intArrayOf(0, 0, -1, 1)
         private val DR4 = intArrayOf(1, -1, 0, 0)
 
-        fun buildWaveSchedule(wave: Int): List<ScheduledSpawn> = when (wave) {
-            // Wave 1 (28s): Opening pincer creates real 1-HP breach pressure + Brigantine mid-wave.
-            1 -> listOf(
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 4),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.20f, 10),
-                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 7.50f, 7),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 8.60f, 11),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 14.50f, 3),
-            )
-            // Wave 2 (32s): Introduces Ironclad Mortar Barge (crater) + Corsair Landing Craft (Sapper).
-            2 -> listOf(
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 10),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.35f, 3),
-                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 6.80f, 7),
-                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 7.80f, 11),
-                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 14.20f, 4),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 15.60f, 9),
-            )
-            // Wave 3 (35s): Escorted Powder Fire-Ship arrives alongside Ironclad for 96u Powder-Chain.
-            3 -> listOf(
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 3),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.20f, 10),
-                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 6.50f, 7),
-                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 7.35f, 8),
-                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 13.50f, 11),
-                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 14.40f, 5),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 19.80f, 9),
-            )
-            // Wave 4 (38s): Escalated two-salvo siege with dual escorted Fire-Ships & dual Landers.
-            4 -> listOf(
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 9),
-                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 1.10f, 3),
-                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 5.80f, 5),
-                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 6.50f, 6),
-                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 11.80f, 10),
-                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 12.60f, 11),
-                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 17.50f, 8),
-                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 18.20f, 7),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 19.50f, 4),
-            )
-            // Wave 5 (40s): Climax armada leading into the 14s Final Seal Repair phase.
-            else -> listOf(
-                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 0.35f, 5),
-                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 1.05f, 6),
-                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 5.50f, 10),
-                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 6.20f, 3),
-                ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 10.80f, 4),
-                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 11.50f, 5),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 12.40f, 11),
-                ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 17.20f, 8),
-                ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 18.00f, 10),
-                ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 22.40f, 7),
-                ScheduledSpawn(ShipKind.CORAL_SLOOP, 23.20f, 3),
-            )
+        fun buildWaveSchedule(wave: Int, mapIndex: Int = 0): List<ScheduledSpawn> {
+            val base = when (wave) {
+                // Wave 1 (28s): Opening pincer creates real 1-HP breach pressure + Brigantine mid-wave.
+                1 -> listOf(
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 4),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.20f, 10),
+                    ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 7.50f, 7),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 8.60f, 11),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 14.50f, 3),
+                )
+                // Wave 2 (32s): Introduces Ironclad Mortar Barge (crater) + Corsair Landing Craft (Sapper).
+                2 -> listOf(
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 10),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.35f, 3),
+                    ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 6.80f, 7),
+                    ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 7.80f, 11),
+                    ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 14.20f, 4),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 15.60f, 9),
+                )
+                // Wave 3 (35s): Escorted Powder Fire-Ship arrives alongside Ironclad for 96u Powder-Chain.
+                3 -> listOf(
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 3),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 1.20f, 10),
+                    ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 6.50f, 7),
+                    ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 7.35f, 8),
+                    ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 13.50f, 11),
+                    ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 14.40f, 5),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 19.80f, 9),
+                )
+                // Wave 4 (38s): Escalated two-salvo siege with dual escorted Fire-Ships & dual Landers.
+                4 -> listOf(
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 0.35f, 9),
+                    ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 1.10f, 3),
+                    ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 5.80f, 5),
+                    ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 6.50f, 6),
+                    ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 11.80f, 10),
+                    ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 12.60f, 11),
+                    ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 17.50f, 8),
+                    ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 18.20f, 7),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 19.50f, 4),
+                )
+                // Wave 5 (40s): Climax armada leading into the Final Seal Repair phase.
+                else -> listOf(
+                    ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 0.35f, 5),
+                    ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 1.05f, 6),
+                    ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 5.50f, 10),
+                    ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 6.20f, 3),
+                    ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 10.80f, 4),
+                    ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 11.50f, 5),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 12.40f, 11),
+                    ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 17.20f, 8),
+                    ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 18.00f, 10),
+                    ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 22.40f, 7),
+                    ScheduledSpawn(ShipKind.CORAL_SLOOP, 23.20f, 3),
+                )
+            }
+            val level = Tuning.campaignLevel(mapIndex)
+            if (level <= 1) return base
+            // Gentle campaign ramp on Levels 2-3 (+1/+2 staggered flankers, always >= 12s before ceasefire).
+            val extras = when (wave) {
+                1 -> if (level == 2) {
+                    listOf(ScheduledSpawn(ShipKind.CORAL_SLOOP, 15.50f, 8))
+                } else {
+                    listOf(
+                        ScheduledSpawn(ShipKind.CORAL_SLOOP, 15.50f, 8),
+                        ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 16.00f, 5),
+                    )
+                }
+                2 -> if (level == 2) {
+                    listOf(ScheduledSpawn(ShipKind.CORAL_SLOOP, 17.00f, 6))
+                } else {
+                    listOf(
+                        ScheduledSpawn(ShipKind.CORAL_SLOOP, 17.00f, 6),
+                        ScheduledSpawn(ShipKind.IRONCLAD_MORTAR_BARGE, 18.60f, 10),
+                    )
+                }
+                3 -> if (level == 2) {
+                    listOf(ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 21.00f, 4))
+                } else {
+                    listOf(
+                        ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 21.00f, 4),
+                        ScheduledSpawn(ShipKind.CORSAIR_LANDING_CRAFT, 22.20f, 8),
+                    )
+                }
+                4 -> if (level == 2) {
+                    listOf(ScheduledSpawn(ShipKind.CORAL_SLOOP, 21.00f, 10))
+                } else {
+                    listOf(
+                        ScheduledSpawn(ShipKind.CORAL_SLOOP, 21.00f, 10),
+                        ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 22.60f, 3),
+                    )
+                }
+                else -> if (level == 2) {
+                    listOf(ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 24.60f, 9))
+                } else {
+                    listOf(
+                        ScheduledSpawn(ShipKind.BRASS_BRIGANTINE, 24.60f, 9),
+                        ScheduledSpawn(ShipKind.POWDER_FIRE_SHIP, 25.50f, 4),
+                    )
+                }
+            }
+            return base + extras
         }
 
-        fun buildWaveRoster(wave: Int): List<ShipKind> = buildWaveSchedule(wave).map { it.kind }
+        fun buildWaveRoster(wave: Int, mapIndex: Int = 0): List<ShipKind> =
+            buildWaveSchedule(wave, mapIndex).map { it.kind }
     }
 }

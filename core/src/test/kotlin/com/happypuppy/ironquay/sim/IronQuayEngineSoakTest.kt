@@ -547,4 +547,52 @@ class IronQuayEngineSoakTest {
             finalGridSnap = snap,
         )
     }
+
+    @Test
+    fun campaignCarryScoreCheckpointRepairTighteningAndMultipliers() {
+        assertEquals(20f, Tuning.repairDuration(1, mapIndex = 0), 0.01f)
+        assertEquals(14f, Tuning.repairDuration(5, mapIndex = 0), 0.01f)
+        assertEquals(19f, Tuning.repairDuration(1, mapIndex = 1), 0.01f)
+        assertEquals(13f, Tuning.repairDuration(5, mapIndex = 1), 0.01f)
+        assertEquals(18f, Tuning.repairDuration(1, mapIndex = 2), 0.01f)
+        assertEquals(12f, Tuning.repairDuration(5, mapIndex = 2), 0.01f)
+
+        assertEquals(200, Tuning.scaledScore(200, mapIndex = 0))
+        assertEquals(250, Tuning.scaledScore(200, mapIndex = 1))
+        assertEquals(300, Tuning.scaledScore(200, mapIndex = 2))
+
+        val engine = IronQuayEngine(seed = 77L)
+        engine.startMatch(
+            mapIndex = 1,
+            seed = 77L,
+            carryScore = 1500,
+            carryShipsSunk = 12,
+            carrySappersKilled = 2,
+            carryPowderChains = 1,
+        )
+        assertEquals(1500, engine.state.levelStartScore)
+        assertEquals(1500, engine.state.score)
+        assertEquals(12, engine.state.shipsSunkTotal)
+        assertEquals(2, engine.state.sappersKilledTotal)
+        assertEquals(1, engine.state.powderChainsTriggered)
+        assertTrue(engine.state.hasNextHarbor())
+        assertEquals(2, engine.state.nextMapIndex())
+
+        // Clearing Wave 1 on Level 2 applies Level 2's 1.25x score multiplier & tighter 19s repair timer.
+        assertTrue(engine.selectHomeKeep(1))
+        repeat(15 * 60) { engine.fixedStep() }
+        assertEquals(HarborPhase.BATTLE, engine.state.phase)
+        repeat(30 * 60) {
+            if (engine.state.phase == HarborPhase.BATTLE) engine.fixedStep()
+        }
+        assertEquals(HarborPhase.REPAIR, engine.state.phase)
+        assertEquals(19f, engine.state.phaseDuration, 0.01f)
+        assertEquals(1500 + 250, engine.state.score)
+
+        // Level 3 is the final harbor.
+        engine.startMatch(mapIndex = 2, seed = 88L, carryScore = engine.state.score)
+        assertEquals(1750, engine.state.levelStartScore)
+        assertEquals(1750, engine.state.score)
+        assertFalse(engine.state.hasNextHarbor())
+    }
 }
